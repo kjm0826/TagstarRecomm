@@ -182,6 +182,47 @@ open class MainActivity : Activity() {
                   }
                   return picks;
                 };
+                // Sub opponents have a random rank, so assume the highest one of that name.
+                var subPool = function() {
+                  var all = typeof SUBBY !== 'undefined' ? Array.from(SUBBY.values()) : [];
+                  return all.concat(BOSSES).filter(function(f){return f && f.n && f.t;});
+                };
+                window.__tagstarFoe = function(name) {
+                  return subPool().filter(function(f){return f.n === name;})
+                    .sort(function(a,b){return (b.r || 0) - (a.r || 0);})[0];
+                };
+                // One different Pokemon per opponent, maximising each one's share of the best power
+                // available against that opponent. The boss counts a little more.
+                window.__tagstarMatch = function(boss, subs) {
+                  var foes = [boss].concat(subs);
+                  while (foes.length < 3) foes.push(boss);
+                  var cache = new Map();
+                  var options = foes.map(function(f) {
+                    if (!cache.has(f)) {
+                      var list = [];
+                      try {
+                        list = window.__tagstarPicks(f, buildSeq(f)).filter(function(p){return !p.reused;});
+                      } catch(e) {}
+                      cache.set(f, list);
+                    }
+                    var found = cache.get(f);
+                    return found.length ? found : [null];
+                  });
+                  var best = null, bestScore = -Infinity;
+                  options[0].forEach(function(a) { options[1].forEach(function(b) { options[2].forEach(function(c) {
+                    var used = {}, score = 0;
+                    var rows = [a, b, c].map(function(p, i) {
+                      if (!p) return {rand:true, foe:foes[i]};
+                      var top = Math.max.apply(null, options[i].map(function(o){return o.dmg || 0;})) || 1;
+                      var reused = !!used[p.c.n];
+                      used[p.c.n] = true;
+                      score += (i === 0 ? 1.2 : 1) * (p.dmg || 0) / top - (reused ? 10 : 0);
+                      return Object.assign({}, p, {foe:foes[i], reused:reused, backup:false});
+                    });
+                    if (score > bestScore) { bestScore = score; best = rows; }
+                  }); }); });
+                  return best;
+                };
                 window.__tagstarSync = function(id) {
                   try {
                     if (id && BOSSES.some(function(b){return b.id === id;})) {
@@ -199,9 +240,9 @@ open class MainActivity : Activity() {
                       supportFoes.push(SUBBY.get(trainer.rep));
                     }
                     // "type×multiplier" of one attack type against the boss, or empty when the type is unknown.
-                    var effLabel = function(t) {
+                    var effLabel = function(t, foe) {
                       if (typeof t !== 'string' || !t || typeof eff !== 'function') return '';
-                      return t + '×' + (Math.round(eff(t, boss.t) * 100) / 100);
+                      return t + '×' + (Math.round(eff(t, (foe || boss).t) * 100) / 100);
                     };
                     var supportList = SUPPORT.map(function(s) {
                       var score = supportFoes
@@ -211,7 +252,10 @@ open class MainActivity : Activity() {
                     }).sort(function(a,b){return b.score-a.score;});
                     var supportTop = supportList.length ? supportList[0].score : 0;
                     var supportBest = supportList.filter(function(s){return s.score===supportTop;});
-                    var turns = window.__tagstarPicks(boss, seq).map(function(r, i) {
+                    var subs = (window.__tagstarSubs || []).map(window.__tagstarFoe).filter(Boolean);
+                    var rows = subs.length && owned && owned.size ? window.__tagstarMatch(boss, subs)
+                      : window.__tagstarPicks(boss, seq);
+                    var turns = rows.map(function(r, i) {
                       var c = r && r.c ? r.c : {};
                       var move = r && r.move ? r.move : {};
                       var artKey = c.s + '-' + c.r + '-' + c.n;
@@ -220,7 +264,7 @@ open class MainActivity : Activity() {
                         turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
                         move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
                         damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused, backup:!!r.backup,
-                        eff:effLabel(move.t || move.type)
+                        eff:effLabel(move.t || move.type, r.foe), foe:r.foe ? r.foe.n : ''
                       };
                     });
                     return JSON.stringify({
@@ -294,11 +338,13 @@ open class MainActivity : Activity() {
                   window.__tagstarQrWatch.observe(document.body, {subtree:true, childList:true, attributes:true});
                 }
                 TagstarAndroid.onBossList(JSON.stringify(window.__tagstarBossList));
+                TagstarAndroid.onSubList(JSON.stringify(Array.from(new Set(
+                  subPool().map(function(f){return f.n;}))).sort()));
                 return window.__tagstarSync(null);
               } catch(e) { return null; }
             })();
         """.trimIndent()
-        webView.evaluateJavascript(script) { result ->
+        webView.evaluateJavascript(subsScript() + script) { result ->
             if (result == null || result == "null") {
                 retryCount++
                 if (retryCount < 20) handler.postDelayed({ installSourceBridge() }, 1000)
@@ -329,15 +375,71 @@ open class MainActivity : Activity() {
     }
 
     private fun syncCurrent() {
-        webView.evaluateJavascript("window.__tagstarSync ? window.__tagstarSync(null) : null") { result ->
+        webView.evaluateJavascript(subsScript() + "window.__tagstarSync ? window.__tagstarSync(null) : null") { result ->
             if (result != null && result != "null") consumeRecommendation(result)
         }
     }
 
+    private val subNames = mutableListOf<String>()
+
+    private fun savedSub(slot: Int) =
+        getSharedPreferences("tagstar", MODE_PRIVATE).getString("sub$slot", "").orEmpty()
+
+    private fun subsScript(): String {
+        val chosen = JSONArray()
+        listOf(savedSub(1), savedSub(2)).filter { it.isNotBlank() }.forEach { chosen.put(it) }
+        return "window.__tagstarSubs=$chosen;"
+    }
+
+    private fun pickSub(slot: Int, button: Button) {
+        val input = EditText(this).apply {
+            hint = "서브 이름 검색"
+            setSingleLine(true)
+        }
+        val shown = mutableListOf<String>()
+        val listAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, shown)
+        val list = ListView(this).apply { adapter = listAdapter }
+        val filter = {
+            val query = input.text.toString().trim()
+            shown.clear()
+            shown.add(NO_SUB)
+            shown.addAll(subNames.filter { it.contains(query, ignoreCase = true) })
+            listAdapter.notifyDataSetChanged()
+        }
+        filter()
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                filter()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 16, 32, 0)
+            addView(input)
+            addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 700))
+        }
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("서브 $slot")
+            .setView(content)
+            .setNegativeButton("닫기", null)
+            .create()
+        list.setOnItemClickListener { _, _, position, _ ->
+            val name = shown[position].takeIf { it != NO_SUB }.orEmpty()
+            getSharedPreferences("tagstar", MODE_PRIVATE).edit().putString("sub$slot", name).apply()
+            button.text = subLabel(slot)
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    private fun subLabel(slot: Int) = "서브$slot: " + savedSub(slot).ifBlank { NO_SUB }
+
     private fun syncBoss(id: String) {
         if (!sourceReady) return
         webView.evaluateJavascript(
-            "window.__tagstarSync ? window.__tagstarSync(${JSONObject.quote(id)}) : null"
+            subsScript() + "window.__tagstarSync ? window.__tagstarSync(${JSONObject.quote(id)}) : null"
         ) { result ->
             if (result != null && result != "null") consumeRecommendation(result)
         }
@@ -555,6 +657,27 @@ open class MainActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
             })
+            addView(LinearLayout(this@MainActivity).apply {
+                for (slot in 1..2) {
+                    addView(Button(this@MainActivity).apply {
+                        text = subLabel(slot)
+                        textSize = 12f
+                        setOnClickListener { pickSub(slot, this) }
+                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                }
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "현재 보스에 서브 적용"
+                textSize = 12f
+                setOnClickListener {
+                    val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+                    if (sourceReady && !savedId.isNullOrBlank()) {
+                        pickedBossId = savedId
+                        message.text = "적용 중…"
+                        syncBoss(savedId)
+                    }
+                }
+            })
             addView(input)
             addView(message)
             addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -588,6 +711,15 @@ open class MainActivity : Activity() {
         @JavascriptInterface
         fun onQr(name: String, dataUrl: String) {
             runOnUiThread { saveQr(name, dataUrl) }
+        }
+
+        @JavascriptInterface
+        fun onSubList(json: String) {
+            runOnUiThread {
+                val names = JSONArray(json)
+                subNames.clear()
+                for (i in 0 until names.length()) subNames.add(names.getString(i))
+            }
         }
 
         @JavascriptInterface
@@ -641,3 +773,5 @@ open class MainActivity : Activity() {
         super.onDestroy()
     }
 }
+
+private const val NO_SUB = "없음"

@@ -75,7 +75,8 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                     continue
                 }
                 val line = buildString {
-                    append("${i + 1}턴  $name")
+                    val foe = row.optString("foe")
+                    append(if (foe.isBlank()) "${i + 1}턴  $name" else "vs $foe  $name")
                     if (rank.isNotBlank()) append(" ★$rank")
                     val strength = row.optString("eff")
                     if (strength.isNotBlank()) append(" · $strength")
