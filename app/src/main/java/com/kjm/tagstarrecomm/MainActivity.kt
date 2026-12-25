@@ -1,6 +1,7 @@
 package com.kjm.tagstarrecomm
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Bundle
@@ -12,9 +13,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import android.text.Editable
+import android.text.TextWatcher
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -248,6 +253,61 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showBossSearch() {
+        if (bossNames.isEmpty()) {
+            status.text = "보스 목록을 불러오는 중입니다."
+            openSearchWhenReady = true
+            return
+        }
+
+        val searchInput = EditText(this).apply {
+            hint = "보스 이름 입력"
+            singleLine = true
+            setPadding(24, 16, 24, 16)
+        }
+        val filteredNames = bossNames.toMutableList()
+        val searchAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, filteredNames)
+        val listView = ListView(this).apply {
+            adapter = searchAdapter
+            dividerHeight = 1
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(searchInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(listView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("보스 검색")
+            .setView(content)
+            .setNegativeButton("닫기", null)
+            .create()
+
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val query = s?.toString()?.trim().orEmpty()
+                filteredNames.clear()
+                filteredNames.addAll(bossNames.filter { it.contains(query, ignoreCase = true) })
+                searchAdapter.notifyDataSetChanged()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val selectedName = filteredNames.getOrNull(position) ?: return@setOnItemClickListener
+            val index = bossNames.indexOf(selectedName)
+            if (index >= 0) {
+                spinner.setSelection(index)
+                syncBoss(bossIds[index])
+            }
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
     private fun updateWidgets() {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(ComponentName(this, RecommendationWidgetProvider::class.java))
@@ -271,7 +331,7 @@ class MainActivity : Activity() {
                     sourceReady = true
                     if (openSearchWhenReady && bossNames.isNotEmpty()) {
                         openSearchWhenReady = false
-                        handler.postDelayed({ if (!isFinishing) spinner.performClick() }, 250)
+                        handler.postDelayed({ if (!isFinishing) showBossSearch() }, 250)
                     }
                 } catch (_: Exception) {
                     status.text = "보스 목록을 읽지 못했습니다."
@@ -285,7 +345,7 @@ class MainActivity : Activity() {
         setIntent(intent)
         if (intent.getBooleanExtra("open_boss_search", false)) {
             if (sourceReady && bossNames.isNotEmpty()) {
-                handler.post { if (!isFinishing) spinner.performClick() }
+                handler.post { if (!isFinishing) showBossSearch() }
             } else {
                 openSearchWhenReady = true
             }
