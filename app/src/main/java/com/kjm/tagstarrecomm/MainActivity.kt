@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.LruCache
 import android.graphics.Color
 import android.widget.Toast
 import android.content.ComponentName
@@ -32,6 +33,12 @@ open class MainActivity : Activity() {
     protected open val popup = false
     private var pickedBossId: String? = null
     private var popupFilter: (() -> Unit)? = null
+
+    private val subImageCache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val subImageExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
+    private val subImageRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var spinner: Spinner
@@ -413,144 +420,184 @@ open class MainActivity : Activity() {
     }
 
     private fun pickSub(slot: Int, button: Button) {
+        // Native ListView: no WebView creation, HTML parsing, JS bridge or page rendering.
+        // ListView recycles rows, while filtering only scans the small in-memory list.
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle("서브 $slot 선택")
             .setNegativeButton("닫기", null)
             .create()
 
-        val picker = WebView(this).apply {
-            isFocusable = true
-            isFocusableInTouchMode = true
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
-            addJavascriptInterface(object {
-                @JavascriptInterface
-                fun select(id: String, name: String, rank: Int, set: String) {
-                    runOnUiThread {
-                        val selected = JSONObject().put("id", id).put("name", name).put("rank", rank).put("set", set)
-                        getSharedPreferences("tagstar", MODE_PRIVATE).edit()
-                            .putString("sub$slot", selected.toString()).apply()
-                        button.text = subLabel(slot)
-                        updateWidgets()
-                        dialog.dismiss()
-                        syncCurrent()
-                    }
-                }
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
 
-                @JavascriptInterface
-                fun clear() {
-                    runOnUiThread {
-                        getSharedPreferences("tagstar", MODE_PRIVATE).edit().remove("sub$slot").apply()
-                        button.text = subLabel(slot)
-                        updateWidgets()
-                        dialog.dismiss()
-                        syncCurrent()
-                    }
-                }
-            }, "SubPicker")
-
-            // 전체 목록은 데이터로만 전달하고, 화면에는 24개씩 필요한 카드만 생성한다.
-            // 이미지 URL도 현재 페이지 카드에만 적용해 첫 화면의 네트워크 요청을 줄인다.
-            val rows = JSONArray()
-            subPokemon.forEach { p ->
-                rows.put(JSONObject()
-                    .put("id", p.id)
-                    .put("name", p.name)
-                    .put("rank", p.rank)
-                    .put("set", p.set)
-                    .put("imageUrl", p.imageUrl))
-            }
-            val rowsJson = JSONObject.quote(rows.toString())
-            val html = """
-                <!doctype html><html lang="ko"><meta name="viewport" content="width=device-width, initial-scale=1">
-                <style>
-                *{box-sizing:border-box}body{margin:0;padding:14px;background:#28185f;color:#fff;font-family:sans-serif}
-                .hint{font-size:12px;color:#c8c0e2;margin:3px 2px 12px}
-                #grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-                .pokemon{position:relative;height:146px;min-width:0;overflow:hidden;border:1px solid #7569a6;border-radius:15px;background-color:#202447;background-size:cover;background-position:center;padding:0;text-align:center;color:white}
-                .rank{position:absolute;top:9px;left:9px;padding:5px 9px;border-radius:8px;background:#ffb43d;color:#20143f;font-size:14px;font-weight:900;box-shadow:0 2px 5px #0005}
-                .caption{position:absolute;left:4px;right:4px;bottom:9px;display:flex;flex-direction:column;gap:3px;text-shadow:0 2px 4px #000}
-                .caption b{font-size:17px}.caption small{font-size:12px;color:#ff8fb7;font-weight:800}
-                #none{display:none;padding:22px;text-align:center;color:#d8d1ed}
-                .clear{width:100%;margin:0 0 12px;padding:10px;border:1px solid #796cb0;border-radius:9px;background:#392875;color:#fff;font-size:14px}
-                #pages{display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 0 2px}
-                #pages button{border:1px solid #796cb0;border-radius:8px;background:#392875;color:#fff;padding:8px 16px;font-size:14px}
-                #pages button:disabled{opacity:.35}#pageInfo{font-size:12px;color:#d8d1ed;min-width:62px;text-align:center}
-                </style>
-                <button class="clear" onclick="SubPicker.clear()">서브 선택 해제</button>
-                <div class="hint" id="hint">포켓몬 목록을 준비하고 있습니다.</div>
-                <div id="grid"></div><div id="none">검색 결과가 없습니다.</div>
-                <div id="pages"><button id="prev" onclick="movePage(-1)">이전</button><span id="pageInfo"></span><button id="next" onclick="movePage(1)">다음</button></div>
-                <script>
-                const all=JSON.parse($rowsJson);
-                const pageSize=24;
-                let filtered=all;
-                let page=0;
-                function renderPage(){
-                  const grid=document.getElementById('grid');
-                  const none=document.getElementById('none');
-                  const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
-                  page=Math.min(Math.max(0,page),pages-1);
-                  const chunk=filtered.slice(page*pageSize,(page+1)*pageSize);
-                  grid.innerHTML=chunk.map(p=>{
-                    const rank=p.rank>0?'★'+p.rank:'레귤러';
-                    const bg=p.imageUrl
-                      ? 'linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url('+JSON.stringify(p.imageUrl)+')'
-                      : 'linear-gradient(135deg,#35456c,#171c35)';
-                    return '<button class="pokemon" style="background-image:'+bg+'" onclick="SubPicker.select('+JSON.stringify(p.id)+','+JSON.stringify(p.name)+','+p.rank+','+JSON.stringify(p.set)+')">'+
-                      '<span class="rank">'+rank+'</span><span class="caption"><b>'+p.name+'</b><small>'+p.set+'탄</small></span></button>';
-                  }).join('');
-                  none.style.display=filtered.length?'none':'block';
-                  document.getElementById('pages').style.display=filtered.length?'flex':'none';
-                  document.getElementById('pageInfo').textContent=(page+1)+' / '+pages;
-                  document.getElementById('prev').disabled=page===0;
-                  document.getElementById('next').disabled=page>=pages-1;
-                  document.getElementById('hint').textContent='총 '+filtered.length+'종 · 24개씩 표시';
-                }
-                function movePage(delta){page+=delta;renderPage();document.getElementById('grid').scrollIntoView();}
-                function filterCards(value){
-                  const q=(value||'').trim().toLowerCase();
-                  filtered=all.filter(p=>p.name.toLowerCase().includes(q));
-                  page=0;
-                  renderPage();
-                }
-                renderPage();
-                </script></html>
-            """.trimIndent()
-            loadDataWithBaseURL("https://shootdoy.github.io/stardust-lab/", html, "text/html", "UTF-8", null)
-        }
-
-        // 검색 입력은 WebView HTML input 대신 네이티브 EditText로 제공한다.
-        // 삼성 키보드/Gboard에서 IME 포커스가 확실히 전달되며, 입력값만 WebView 카드 필터에 전달한다.
-        val searchInput = android.widget.EditText(this).apply {
-            hint = "포켓몬 이름 검색 (피카츄 테스트)"
+        val input = EditText(this).apply {
+            hint = "포켓몬 이름 검색"
             textSize = 16f
             setSingleLine(true)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             inputType = android.text.InputType.TYPE_CLASS_TEXT
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            setPadding(18, 12, 18, 12)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    picker.evaluateJavascript("filterCards(${JSONObject.quote(s?.toString().orEmpty())})", null)
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
         }
-        val content = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(10, 6, 10, 6)
-            addView(searchInput, android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.util.TypedValue.applyDimension(
-                    android.util.TypedValue.COMPLEX_UNIT_DIP, 52f, resources.displayMetrics
-                ).toInt()
+        val clearButton = Button(this).apply {
+            text = "서브 선택 해제"
+            setOnClickListener {
+                getSharedPreferences("tagstar", MODE_PRIVATE).edit().remove("sub$slot").apply()
+                button.text = subLabel(slot)
+                updateWidgets()
+                dialog.dismiss()
+                syncCurrent()
+            }
+        }
+        val info = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        val empty = TextView(this).apply {
+            text = "검색 결과가 없습니다."
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER
+            visibility = android.view.View.GONE
+        }
+
+        val rows = subPokemon.toList()
+        val filtered = rows.toMutableList()
+        val selectedId = savedSub(slot)?.optString("id").orEmpty()
+
+        class RowHolder(
+            val image: android.widget.ImageView,
+            val title: TextView,
+            val detail: TextView
+        )
+
+        val listAdapter = object : android.widget.BaseAdapter() {
+            override fun getCount(): Int = filtered.size
+            override fun getItem(position: Int): SubPokemon = filtered[position]
+            override fun getItemId(position: Int): Long = position.toLong()
+
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val holder: RowHolder
+                val row: android.view.View
+                if (convertView == null) {
+                    val image = android.widget.ImageView(this@MainActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(58), dp(58))
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        setBackgroundColor(Color.parseColor("#F1F2F6"))
+                    }
+                    val title = TextView(this@MainActivity).apply {
+                        textSize = 16f
+                        setTextColor(Color.BLACK)
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                    }
+                    val detail = TextView(this@MainActivity).apply {
+                        textSize = 12f
+                        setTextColor(Color.DKGRAY)
+                    }
+                    val labels = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), 0, dp(8), 0)
+                        addView(title)
+                        addView(detail)
+                    }
+                    row = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(dp(8), dp(5), dp(8), dp(5))
+                        addView(image)
+                        addView(labels, LinearLayout.LayoutParams(0, dp(66), 1f))
+                    }
+                    holder = RowHolder(image, title, detail)
+                    row.tag = holder
+                } else {
+                    row = convertView
+                    holder = row.tag as RowHolder
+                }
+
+                val pokemon = getItem(position)
+                val isSelected = pokemon.id.isNotBlank() && pokemon.id == selectedId
+                holder.title.text = (if (isSelected) "✓  " else "") + pokemon.name
+                holder.title.setTextColor(if (isSelected) Color.rgb(190, 105, 0) else Color.BLACK)
+                holder.detail.text = (if (pokemon.rank > 0) "★ ${pokemon.rank}" else "레귤러") + "  ·  ${pokemon.set}탄"
+                holder.image.tag = pokemon.id
+                holder.image.setImageDrawable(null)
+
+                if (pokemon.imageUrl.isNotBlank()) {
+                    val cached = subImageCache.get(pokemon.imageUrl)
+                    if (cached != null) {
+                        holder.image.setImageBitmap(cached)
+                    } else if (subImageRequests.add(pokemon.imageUrl)) {
+                        subImageExecutor.execute {
+                            var bitmap: Bitmap? = null
+                            try {
+                                val connection = java.net.URL(pokemon.imageUrl).openConnection()
+                                connection.connectTimeout = 2500
+                                connection.readTimeout = 3500
+                                connection.getInputStream().use { bitmap = BitmapFactory.decodeStream(it) }
+                                bitmap?.let { subImageCache.put(pokemon.imageUrl, it) }
+                            } catch (_: Exception) {
+                            } finally {
+                                subImageRequests.remove(pokemon.imageUrl)
+                            }
+                            val loaded = bitmap
+                            if (loaded != null) runOnUiThread {
+                                if (holder.image.tag == pokemon.id) holder.image.setImageBitmap(loaded)
+                            }
+                        }
+                    }
+                }
+                return row
+            }
+        }
+
+        val list = ListView(this).apply {
+            adapter = listAdapter
+            dividerHeight = dp(1)
+            emptyView = empty
+            setOnItemClickListener { _, _, position, _ ->
+                val pokemon = filtered.getOrNull(position) ?: return@setOnItemClickListener
+                val selected = JSONObject()
+                    .put("id", pokemon.id)
+                    .put("name", pokemon.name)
+                    .put("rank", pokemon.rank)
+                    .put("set", pokemon.set)
+                getSharedPreferences("tagstar", MODE_PRIVATE).edit()
+                    .putString("sub$slot", selected.toString()).apply()
+                button.text = subLabel(slot)
+                updateWidgets()
+                dialog.dismiss()
+                syncCurrent()
+            }
+        }
+
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val query = s?.toString()?.trim().orEmpty()
+                filtered.clear()
+                if (query.isEmpty()) filtered.addAll(rows)
+                else filtered.addAll(rows.filter { it.name.contains(query, ignoreCase = true) })
+                listAdapter.notifyDataSetChanged()
+                info.text = "검색 결과 ${filtered.size}종"
+                empty.visibility = if (filtered.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            addView(input, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
             ))
-            addView(picker, android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            addView(clearButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(info)
+            addView(list, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            addView(empty, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56)
             ))
         }
 
@@ -566,18 +613,16 @@ open class MainActivity : Activity() {
                     android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             )
         }
-        searchInput.setText("피카츄")
-        picker.postDelayed({
-            picker.evaluateJavascript("filterCards('피카츄')", null)
-        }, 500)
-        searchInput.requestFocus()
-        searchInput.postDelayed({
+        // Pikachu is prefilled for the current diagnostic; clearing it searches all Pokémon.
+        input.setText("피카츄")
+        input.setSelection(input.text.length)
+        input.requestFocus()
+        input.postDelayed({
             if (dialog.isShowing) {
-                searchInput.requestFocus()
                 (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
-                    ?.showSoftInput(searchInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    ?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
             }
-        }, 200)
+        }, 180)
     }
 
     private fun subLabel(slot: Int): String {
@@ -946,6 +991,7 @@ open class MainActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         webView.removeJavascriptInterface("TagstarAndroid")
         webView.destroy()
+        subImageExecutor.shutdownNow()
         super.onDestroy()
     }
 }
