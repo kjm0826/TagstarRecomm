@@ -386,7 +386,7 @@ open class MainActivity : Activity() {
 
     private fun subsScript(): String {
         val chosen = JSONArray()
-        listOfNotNull(savedSub(1), savedSub(2)).forEach { chosen.put(it) }
+        for (slot in 1..2) chosen.put(savedSub(slot) ?: JSONObject.NULL)
         return "window.__tagstarSubs=$chosen;"
     }
 
