@@ -32,7 +32,10 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             val risky = prefs.getBoolean("risky", false)
 
             views.setTextViewText(R.id.widgetTitle, boss)
-            views.setTextViewText(R.id.widgetTypes, if (types.isBlank()) "보스 타입 정보" else types)
+            views.setTextViewText(R.id.widgetTypes, if (types.isBlank()) "보스 타입 정보" else {
+                val weak = prefs.getString("weak", "").orEmpty()
+                if (weak.isBlank()) types else "$types\n약점 $weak"
+            })
             views.setTextViewText(R.id.widgetSupport,
                 if (supportName.isBlank()) "서포트 추천 대기" else "$supportName · $supportMove")
             val state = when {

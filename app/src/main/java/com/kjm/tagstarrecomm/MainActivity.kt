@@ -220,6 +220,12 @@ open class MainActivity : Activity() {
                     return JSON.stringify({
                       bossId:bossId, boss:boss.n, rank:boss.r,
                       types:(boss.t || []).join(' / '), turns:turns,
+                      // Attack types the source's own chart rates above 1x against this boss, strongest first.
+                      weak:['노말','불꽃','물','풀','전기','얼음','격투','독','땅','비행','에스퍼','벌레','바위','고스트','드래곤','악','강철','페어리']
+                        .map(function(t){return {t:t, m:typeof eff === 'function' ? eff(t, boss.t) : 1};})
+                        .filter(function(x){return x.m > 1;})
+                        .sort(function(a,b){return b.m - a.m;})
+                        .map(function(x){return x.t + '×' + (Math.round(x.m * 10) / 10);}).join(' '),
                       bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
                       support: supportBest.map(function(s){return {name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
                       supportRank: supportList,
@@ -369,6 +375,7 @@ open class MainActivity : Activity() {
                 .putString("boss", boss)
                 .putString("bossId", bossId)
                 .putString("types", types)
+                .putString("weak", decoded.optString("weak"))
                 .putString("cards", lines.joinToString("\n"))
                 .putString("turnsJson", turns.toString())
                 .putString("bossImageUrl", decoded.optString("bossImageUrl"))

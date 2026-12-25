@@ -40,7 +40,7 @@
                 android:text="보스 타입"
                 android:textColor="#FFBCA9FF"
                 android:textSize="11sp"
-                android:maxLines="1" />
+                android:maxLines="3" />
         </LinearLayout>
         <TextView
             android:id="@+id/widgetStores"
