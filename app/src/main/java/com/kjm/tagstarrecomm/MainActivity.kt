@@ -48,6 +48,8 @@ open class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openSearchWhenReady = intent.getBooleanExtra("open_boss_search", false)
+        pickedBossId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+        loadCachedSubList()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 12, 16, 0)
@@ -150,12 +152,17 @@ open class MainActivity : Activity() {
                       .sort(function(a,b){return (b.r || 0) - (a.r || 0);})[0];
                   }
                   if (!selected || !selected.name) return null;
-                  var exact = subPool().filter(function(f) {
+                  var pool = subPool();
+                  if (selected.id != null && selected.id !== "") {
+                    var byId = pool.find(function(f){return String(f.id) === String(selected.id);});
+                    if (byId) return byId;
+                  }
+                  var exact = pool.filter(function(f) {
                     return f.n === selected.name &&
                       (selected.rank == null || Number(f.r) === Number(selected.rank)) &&
                       (selected.set == null || String(f.s) === String(selected.set));
                   });
-                  return exact[0] || subPool().filter(function(f){return f.n === selected.name;})
+                  return exact[0] || pool.filter(function(f){return f.n === selected.name;})
                     .sort(function(a,b){return (b.r || 0) - (a.r || 0);})[0];
                 };
 
@@ -328,12 +335,12 @@ open class MainActivity : Activity() {
                 TagstarAndroid.onBossList(JSON.stringify(window.__tagstarBossList));
                 var subRows = subPool().filter(function(f){return f.n && f.s && f.r;})
                   .map(function(f){var key=f.s+'-'+f.r+'-'+f.n;return {
-                    name:f.n, rank:Number(f.r)||0, set:String(f.s || '1'),
+                    id:String(f.id || ''), name:f.n, rank:Number(f.r)||0, set:String(f.s || '1'),
                     imageUrl:TAGART.indexOf(key)>=0 ? 'https://shootdoy.github.io/stardust-lab/art/'+encodeURIComponent(key)+'.webp?v=db94b25ae7a6' : ''
                   };});
                 var uniqueSubRows = [], seenSubRows = {};
                 subRows.sort(function(a,b){return a.name.localeCompare(b.name,'ko') || b.rank-a.rank || a.set.localeCompare(b.set);})
-                  .forEach(function(f){var k=f.name+'|'+f.rank+'|'+f.set;if(!seenSubRows[k]){seenSubRows[k]=true;uniqueSubRows.push(f);}});
+                  .forEach(function(f){var k=f.id || (f.name+'|'+f.rank+'|'+f.set);if(!seenSubRows[k]){seenSubRows[k]=true;uniqueSubRows.push(f);}});
                 TagstarAndroid.onSubList(JSON.stringify(uniqueSubRows));
                 return window.__tagstarSync(null);
               } catch(e) { return null; }
@@ -375,8 +382,20 @@ open class MainActivity : Activity() {
         }
     }
 
-    private data class SubPokemon(val name: String, val rank: Int, val set: String, val imageUrl: String)
+    private data class SubPokemon(val id: String, val name: String, val rank: Int, val set: String, val imageUrl: String)
     private val subPokemon = mutableListOf<SubPokemon>()
+
+    private fun loadCachedSubList() {
+        if (subPokemon.isNotEmpty()) return
+        val cached = getSharedPreferences("tagstar", MODE_PRIVATE).getString("subPokemonCache", null) ?: return
+        try {
+            val rows = JSONArray(cached)
+            for (i in 0 until rows.length()) {
+                val item = rows.optJSONObject(i) ?: continue
+                subPokemon.add(SubPokemon(item.optString("id"), item.optString("name"), item.optInt("rank"), item.optString("set", "1"), item.optString("imageUrl")))
+            }
+        } catch (_: Exception) { subPokemon.clear() }
+    }
 
     private fun savedSub(slot: Int): JSONObject? {
         val raw = getSharedPreferences("tagstar", MODE_PRIVATE).getString("sub$slot", "").orEmpty()
@@ -407,9 +426,9 @@ open class MainActivity : Activity() {
             settings.loadsImagesAutomatically = true
             addJavascriptInterface(object {
                 @JavascriptInterface
-                fun select(name: String, rank: Int, set: String) {
+                fun select(id: String, name: String, rank: Int, set: String) {
                     runOnUiThread {
-                        val selected = JSONObject().put("name", name).put("rank", rank).put("set", set)
+                        val selected = JSONObject().put("id", id).put("name", name).put("rank", rank).put("set", set)
                         getSharedPreferences("tagstar", MODE_PRIVATE).edit()
                             .putString("sub$slot", selected.toString()).apply()
                         button.text = subLabel(slot)
@@ -436,6 +455,7 @@ open class MainActivity : Activity() {
             val rows = JSONArray()
             subPokemon.forEach { p ->
                 rows.put(JSONObject()
+                    .put("id", p.id)
                     .put("name", p.name)
                     .put("rank", p.rank)
                     .put("set", p.set)
@@ -746,7 +766,7 @@ open class MainActivity : Activity() {
         val listAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, shown) {
             override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
                 val view = super.getView(position, convertView, parent) as TextView
-                val selectedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+                val selectedId = pickedBossId ?: getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
                 val rowId = bossIds.getOrNull(bossNames.indexOf(getItem(position)))
                 val selected = !selectedId.isNullOrBlank() && rowId == selectedId
                 view.text = (if (selected) "✓  " else "     ") + getItem(position).orEmpty()
@@ -863,12 +883,15 @@ open class MainActivity : Activity() {
                 for (i in 0 until rows.length()) {
                     val item = rows.optJSONObject(i) ?: continue
                     subPokemon.add(SubPokemon(
+                        item.optString("id"),
                         item.optString("name"),
                         item.optInt("rank", 0),
                         item.optString("set", "1"),
                         item.optString("imageUrl")
                     ))
                 }
+                getSharedPreferences("tagstar", MODE_PRIVATE).edit()
+                    .putString("subPokemonCache", rows.toString()).apply()
             }
         }
 
