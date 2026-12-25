@@ -4,7 +4,6 @@ import android.app.Activity
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Bundle
-import android.util.Base64
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.ImageView
@@ -48,29 +47,47 @@ class SupportTicketActivity : Activity() {
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "서포트 티켓 이미지"
+            contentDescription = "서포트 티켓 QR"
         }
         root.addView(spinner)
         root.addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+
+        val hint = TextView(this).apply {
+            textSize = 16f
+            setTextColor(Color.BLACK)
+            setPadding(0, 16, 0, 16)
+        }
+        val openApp = android.widget.Button(this).apply {
+            text = "원본 화면 열기"
+            setOnClickListener {
+                startActivity(android.content.Intent(this@SupportTicketActivity, MainActivity::class.java))
+                finish()
+            }
+        }
+        root.addView(hint)
+        root.addView(openApp)
 
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(
                 parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long
             ) {
-                val bitmap = try {
-                    val bytes = Base64.decode(tickets.getJSONObject(position).optString("imageBase64"), Base64.DEFAULT)
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                } catch (_: Exception) {
-                    null
-                }
+                val name = tickets.getJSONObject(position).optString("name")
+                val saved = qrFile(this@SupportTicketActivity, name)
+                val bitmap = if (saved.exists()) BitmapFactory.decodeFile(saved.path) else null
                 image.setImageBitmap(bitmap)
+                hint.text = if (bitmap != null) "배틀 시작 전에 기기로 스캔하세요."
+                    else "$name QR이 아직 없습니다. 원본 화면에서 이 티켓을 눌러 QR을 한 번 띄우면 저장됩니다."
+                openApp.visibility = if (bitmap != null) android.view.View.GONE else android.view.View.VISIBLE
             }
         }
     }
 
     companion object {
         const val FILE_NAME = "support_tickets.json"
+
+        fun qrFile(context: android.content.Context, name: String) =
+            File(context.filesDir, "qr_" + name.replace(File.separator, "_") + ".png")
     }
 }

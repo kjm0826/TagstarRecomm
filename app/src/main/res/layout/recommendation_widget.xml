@@ -170,7 +170,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="서포트 티켓 추천 · 눌러서 QR 확대"
+                android:text="서포트 티켓 추천 · 눌러서 QR 보기"
                 android:textColor="#FFD9CCFF"
                 android:textStyle="bold"
                 android:textSize="11sp" />

@@ -3,6 +3,10 @@ package com.kjm.tagstarrecomm
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.widget.Toast
 import android.content.ComponentName
 import android.os.Bundle
 import android.os.Handler
@@ -94,7 +98,10 @@ class MainActivity : Activity() {
         root.addView(webView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        setContentView(root)
+        setContentView(android.widget.FrameLayout(this).apply {
+            fitsSystemWindows = true
+            addView(root)
+        })
 
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
@@ -167,6 +174,32 @@ class MainActivity : Activity() {
                     });
                   } catch(e) { return JSON.stringify({error:String(e)}); }
                 };
+                if (!window.__tagstarQrWatch) {
+                  var timer = null;
+                  var findQr = function() {
+                    var nodes = document.querySelectorAll('img,canvas,svg');
+                    for (var i = 0; i < nodes.length; i++) {
+                      var rect = nodes[i].getBoundingClientRect();
+                      if (rect.width < 150 || Math.abs(rect.width - rect.height) > rect.width * 0.15) continue;
+                      if (rect.top < 0 || rect.bottom > window.innerHeight) continue;
+                      var box = nodes[i].parentElement;
+                      for (var d = 0; box && box !== document.body && d < 6; d++, box = box.parentElement) {
+                        var text = box.innerText || '';
+                        if (text.indexOf('스캔하세요') < 0 || text.indexOf('서포트') < 0) continue;
+                        var found = SUPPORT.filter(function(s){return text.indexOf(s.n) >= 0 && text.indexOf(s.mv) >= 0;})
+                          .sort(function(a,b){return b.n.length - a.n.length;})[0];
+                        if (found) TagstarAndroid.onQr(found.n, rect.left / window.innerWidth, rect.top / window.innerWidth,
+                          rect.width / window.innerWidth, rect.height / window.innerWidth);
+                        return;
+                      }
+                    }
+                  };
+                  window.__tagstarQrWatch = new MutationObserver(function() {
+                    clearTimeout(timer);
+                    timer = setTimeout(findQr, 600);
+                  });
+                  window.__tagstarQrWatch.observe(document.body, {subtree:true, childList:true, attributes:true});
+                }
                 TagstarAndroid.onBossList(JSON.stringify(window.__tagstarBossList));
                 return window.__tagstarSync(null);
               } catch(e) { return null; }
@@ -312,6 +345,32 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun saveQr(name: String, left: Double, top: Double, width: Double, height: Double) {
+        val scale = webView.width.toDouble()
+        if (scale <= 0) return
+        try {
+            val page = Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888)
+            webView.draw(Canvas(page))
+            val x = (left * scale).toInt().coerceIn(0, page.width - 1)
+            val y = (top * scale).toInt().coerceIn(0, page.height - 1)
+            val w = (width * scale).toInt().coerceIn(1, page.width - x)
+            val h = (height * scale).toInt().coerceIn(1, page.height - y)
+            // A white margin around the code helps scanners find it.
+            val margin = w / 10
+            val qr = Bitmap.createBitmap(w + margin * 2, h + margin * 2, Bitmap.Config.ARGB_8888)
+            Canvas(qr).apply {
+                drawColor(Color.WHITE)
+                drawBitmap(Bitmap.createBitmap(page, x, y, w, h), margin.toFloat(), margin.toFloat(), null)
+            }
+            SupportTicketActivity.qrFile(this, name).outputStream().use {
+                qr.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            Toast.makeText(this, "$name QR 저장 완료", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            status.text = "QR 저장 실패: ${e.message ?: "알 수 없는 오류"}"
+        }
+    }
+
     private fun updateWidgets() {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(ComponentName(this, RecommendationWidgetProvider::class.java))
@@ -319,6 +378,12 @@ class MainActivity : Activity() {
     }
 
     inner class SourceBridge {
+        /** Position and size are fractions of the page width. */
+        @JavascriptInterface
+        fun onQr(name: String, left: Double, top: Double, width: Double, height: Double) {
+            runOnUiThread { saveQr(name, left, top, width, height) }
+        }
+
         @JavascriptInterface
         fun onBossList(json: String) {
             runOnUiThread {
@@ -358,8 +423,11 @@ class MainActivity : Activity() {
 
     // Tags registered on the source page reach the widget when the user leaves the app.
     override fun onPause() {
-        val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
-        if (!savedId.isNullOrBlank()) syncBoss(savedId)
+        if (sourceReady) {
+            webView.evaluateJavascript("window.__tagstarSync ? window.__tagstarSync(null) : null") { result ->
+                if (result != null && result != "null") consumeRecommendation(result)
+            }
+        }
         super.onPause()
     }
 
