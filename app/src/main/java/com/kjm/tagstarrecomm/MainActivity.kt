@@ -28,7 +28,11 @@ import android.text.TextWatcher
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : Activity() {
+open class MainActivity : Activity() {
+    protected open val popup = false
+    private var pickedBossId: String? = null
+    private var popupFilter: (() -> Unit)? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var spinner: Spinner
     private lateinit var status: TextView
@@ -102,6 +106,10 @@ class MainActivity : Activity() {
         setContentView(android.widget.FrameLayout(this).apply {
             fitsSystemWindows = true
             addView(root)
+            if (popup) {
+                root.alpha = 0f
+                addView(bossPopup())
+            }
         })
 
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -381,6 +389,7 @@ class MainActivity : Activity() {
             }
             status.text = "$boss · ${decoded.optInt("ownedCount")}장 보유 · 위젯 추천 갱신 완료"
             updateWidgets()
+            if (popup && bossId == pickedBossId) finish()
         } catch (e: Exception) {
             status.text = "추천 결과 처리 실패: ${e.message ?: "알 수 없는 오류"}"
         }
@@ -476,6 +485,85 @@ class MainActivity : Activity() {
         return total > 0 && dark * 100 / total in 20..80 && (dark + light) * 100 / total >= 85
     }
 
+    private fun bossPopup(): android.view.View {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val input = EditText(this).apply {
+            hint = "보스 이름 검색"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#FFBCA9FF"))
+        }
+        val message = TextView(this).apply {
+            text = "보스 목록을 불러오는 중…"
+            setTextColor(Color.parseColor("#FFBCA9FF"))
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        val shown = mutableListOf<String>()
+        val listAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, shown) {
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup) =
+                super.getView(position, convertView, parent).also { (it as TextView).setTextColor(Color.WHITE) }
+        }
+        val list = ListView(this).apply { adapter = listAdapter }
+        popupFilter = {
+            val query = input.text.toString().trim()
+            shown.clear()
+            shown.addAll(bossNames.filter { it.contains(query, ignoreCase = true) })
+            listAdapter.notifyDataSetChanged()
+            message.text = if (bossNames.isEmpty()) "보스 목록을 불러오는 중…" else "보스를 고르면 위젯에 적용됩니다."
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                popupFilter?.invoke()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        list.setOnItemClickListener { _, _, position, _ ->
+            val index = bossNames.indexOf(shown.getOrNull(position))
+            if (index >= 0) {
+                pickedBossId = bossIds[index]
+                message.text = "${shown[position]} 적용 중…"
+                syncBoss(bossIds[index])
+            }
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#FF24185A"))
+                cornerRadius = dp(22).toFloat()
+            }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            addView(TextView(this@MainActivity).apply {
+                text = "보스 검색"
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            addView(input)
+            addView(message)
+            addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "닫기"
+                setOnClickListener { finish() }
+            })
+        }
+        return android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#B3000000"))
+            setPadding(dp(24), dp(48), dp(24), dp(48))
+            setOnClickListener { finish() }
+            addView(card)
+        }
+    }
+
+    // A boss picked in the popup must survive returning to the full app.
+    override fun onResume() {
+        super.onResume()
+        val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+        if (sourceReady && !popup && !savedId.isNullOrBlank()) syncBoss(savedId)
+    }
+
     private fun updateWidgets() {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(ComponentName(this, RecommendationWidgetProvider::class.java))
@@ -502,6 +590,7 @@ class MainActivity : Activity() {
                     }
                     adapter.notifyDataSetChanged()
                     sourceReady = true
+                    popupFilter?.invoke()
                     if (openSearchWhenReady && bossNames.isNotEmpty()) {
                         openSearchWhenReady = false
                         handler.postDelayed({ if (!isFinishing) showBossSearch() }, 250)
@@ -527,7 +616,7 @@ class MainActivity : Activity() {
 
     // Tags registered on the source page reach the widget when the user leaves the app.
     override fun onPause() {
-        if (sourceReady) syncCurrent()
+        if (sourceReady && !popup) syncCurrent()
         super.onPause()
     }
 

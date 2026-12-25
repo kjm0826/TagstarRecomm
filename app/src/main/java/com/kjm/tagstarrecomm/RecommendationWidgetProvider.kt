@@ -87,10 +87,7 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 context, 0, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val searchIntent = Intent(context, MainActivity::class.java).apply {
-                putExtra("open_boss_search", true)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
+            val searchIntent = Intent(context, BossPopupActivity::class.java)
             val openSearch = PendingIntent.getActivity(
                 context, 1, searchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
