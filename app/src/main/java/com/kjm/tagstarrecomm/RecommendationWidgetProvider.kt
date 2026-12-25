@@ -25,8 +25,8 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             val state = when {
                 count == 0 -> "보유 태그 미등록 · 앱에서 태그를 등록하세요"
                 ko2 -> "보유 ${count}장 · 2턴 격파 가능 추천"
-                risky -> "보유 $count장 · 생존 조건 주의"
-                else -> "보유 $count장 · 원본 계산 결과"
+                risky -> "보유 ${count}장 · 생존 조건 주의"
+                else -> "보유 ${count}장 · 원본 계산 결과"
             }
             views.setTextViewText(R.id.widgetHint, state)
 
