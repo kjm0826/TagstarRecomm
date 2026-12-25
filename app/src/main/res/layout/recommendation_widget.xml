@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="#FF202938">
+    <TextView android:id="@+id/widgetTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="태그추천 · 큐레무" android:textColor="#FFFFFFFF" android:textStyle="bold" android:textSize="16sp"/>
+    <TextView android:id="@+id/widgetCards" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center_vertical"
+        android:text="1. 엠페르트 ★5 · 강철&#10;2. 초염몽 ★5 · 격투&#10;3. 메타그로스 ★6 · 강철"
+        android:textColor="#FFFFFFFF" android:textSize="13sp" android:lineSpacingExtra="5dp"/>
+    <TextView android:id="@+id/widgetHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="눌러서 보스 변경 및 전체 공략 보기" android:textColor="#FFB9C7D8" android:textSize="11sp"/>
+</LinearLayout>
