@@ -333,7 +333,7 @@ open class MainActivity : Activity() {
                   window.__tagstarQrWatch.observe(document.body, {subtree:true, childList:true, attributes:true});
                 }
                 TagstarAndroid.onBossList(JSON.stringify(window.__tagstarBossList));
-                var subRows = subPool().filter(function(f){return f.n && f.s && f.r;})
+                var subRows = subPool().filter(function(f){return f.n && f.s && f.r != null;})
                   .map(function(f){var key=f.s+'-'+f.r+'-'+f.n;return {
                     id:String(f.id || ''), name:f.n, rank:Number(f.r)||0, set:String(f.s || '1'),
                     imageUrl:TAGART.indexOf(key)>=0 ? 'https://shootdoy.github.io/stardust-lab/art/'+encodeURIComponent(key)+'.webp?v=db94b25ae7a6' : ''
@@ -498,7 +498,7 @@ open class MainActivity : Activity() {
                     const bg=p.imageUrl
                       ? 'linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url('+JSON.stringify(p.imageUrl)+')'
                       : 'linear-gradient(135deg,#35456c,#171c35)';
-                    return '<button class="pokemon" style="background-image:'+bg+'" onclick="SubPicker.select('+JSON.stringify(p.name)+','+p.rank+','+JSON.stringify(p.set)+')">'+
+                    return '<button class="pokemon" style="background-image:'+bg+'" onclick="SubPicker.select('+JSON.stringify(p.id)+','+JSON.stringify(p.name)+','+p.rank+','+JSON.stringify(p.set)+')">'+
                       '<span class="rank">'+rank+'</span><span class="caption"><b>'+p.name+'</b><small>'+p.set+'탄</small></span></button>';
                   }).join('');
                   none.style.display=filtered.length?'none':'block';
@@ -524,7 +524,7 @@ open class MainActivity : Activity() {
         // 검색 입력은 WebView HTML input 대신 네이티브 EditText로 제공한다.
         // 삼성 키보드/Gboard에서 IME 포커스가 확실히 전달되며, 입력값만 WebView 카드 필터에 전달한다.
         val searchInput = android.widget.EditText(this).apply {
-            hint = "포켓몬 이름 검색"
+            hint = "포켓몬 이름 검색 (피카츄 테스트)"
             textSize = 16f
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT
@@ -566,6 +566,10 @@ open class MainActivity : Activity() {
                     android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             )
         }
+        searchInput.setText("피카츄")
+        picker.postDelayed({
+            picker.evaluateJavascript("filterCards('피카츄')", null)
+        }, 500)
         searchInput.requestFocus()
         searchInput.postDelayed({
             if (dialog.isShowing) {
