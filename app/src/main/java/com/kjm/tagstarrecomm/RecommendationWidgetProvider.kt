@@ -97,6 +97,8 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                     if (row.optBoolean("reused")) append("\n※ 상성 최적 태그 재사용")
                     else if (move.isNotBlank()) append("\n" + (if (row.optBoolean("backup")) "※ 후순위 · " else "") + move)
                     if (gimmick.isNotBlank()) append(" · $gimmick")
+                    val buttonOrder = row.optString("buttonOrder")
+                    if (buttonOrder.isNotBlank()) append("\n버튼 순서: $buttonOrder")
                     if (damage > 0) append(" · $damage")
                 }
                 views.setTextViewText(turnTextIds[i], line)
