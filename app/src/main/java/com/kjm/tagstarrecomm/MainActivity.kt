@@ -421,6 +421,9 @@ open class MainActivity : Activity() {
             .create()
 
         val picker = WebView(this).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            requestFocus()
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
@@ -474,7 +477,8 @@ open class MainActivity : Activity() {
                 .clear{width:100%;margin:0 0 12px;padding:10px;border:1px solid #796cb0;border-radius:9px;background:#392875;color:#fff;font-size:14px}
                 </style>
                 <button class="clear" onclick="SubPicker.clear()">서브 선택 해제</button>
-                <input id="q" placeholder="포켓몬 이름 검색" oninput="filterCards()">
+                <input id="q" type="search" inputmode="search" autocomplete="off" autofocus
+                       placeholder="포켓몬 이름 검색" oninput="filterCards()">
                 <div class="hint">포켓몬 이미지와 성급을 확인하고 선택하세요.</div>
                 <div id="grid">$cards</div><div id="none">검색 결과가 없습니다.</div>
                 <script>
@@ -487,10 +491,29 @@ open class MainActivity : Activity() {
         }
         dialog.setView(picker)
         dialog.show()
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.94).toInt(),
-            (resources.displayMetrics.heightPixels * 0.78).toInt()
-        )
+        dialog.window?.apply {
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.94).toInt(),
+                (resources.displayMetrics.heightPixels * 0.78).toInt()
+            )
+            setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            )
+        }
+        // WebView 내부 input은 HTML autofocus만으로 삼성 키보드가 열리지 않는 경우가 있어
+        // 다이얼로그 표시 후 포커스와 IME를 명시적으로 요청한다.
+        handler.postDelayed({
+            if (dialog.isShowing) {
+                picker.requestFocus()
+                picker.evaluateJavascript(
+                    "var q=document.getElementById('q');if(q){q.focus();q.click();}",
+                    null
+                )
+                (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.showSoftInput(picker, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+        }, 250)
     }
 
     private fun subLabel(slot: Int): String {
