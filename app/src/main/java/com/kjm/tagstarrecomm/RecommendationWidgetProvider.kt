@@ -106,6 +106,11 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widgetTrainerId, openTrainerId)
+            val openStores = PendingIntent.getActivity(
+                context, 4, Intent(context, StoreFinderActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widgetStores, openStores)
             manager.updateAppWidget(id, views)
 
             imageExecutor.execute {
