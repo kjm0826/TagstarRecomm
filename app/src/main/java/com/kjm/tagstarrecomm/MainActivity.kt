@@ -614,7 +614,6 @@ open class MainActivity : Activity() {
             )
         }
         // Pikachu is prefilled for the current diagnostic; clearing it searches all Pokémon.
-        input.setText("피카츄")
         input.setSelection(input.text.length)
         input.requestFocus()
         input.postDelayed({
