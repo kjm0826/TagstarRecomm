@@ -259,9 +259,14 @@ open class MainActivity : Activity() {
                       var artKey = c.s + '-' + c.r + '-' + c.n;
                       var imageUrl = TAGART.indexOf(artKey) >= 0
                         ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(artKey) + '.webp?v=db94b25ae7a6' : '';
+                      var gimmick = move.tagx || (r && r.mega ? '메가진화' : '');
+                      var zMove = /Z기술|Z-MOVE|ZMOVE|\\bZ\\b/i.test(
+                        [gimmick, move.n || '', r.tagx || '', r.gimmick || ''].join(' ')
+                      );
                       return {
                         turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
-                        move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
+                        move:move.n || '', gimmick:gimmick,
+                        buttonOrder:zMove ? '좌 우 우 좌' : '',
                         damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand),
                         reused:false, backup:false, eff:effLabel(move.t || move.type, foe),
                         foe:foe.n || ''
@@ -665,8 +670,10 @@ open class MainActivity : Activity() {
                 val rankText = if (rank.isNotBlank()) " ★$rank" else ""
                 val moveText = if (move.isNotBlank()) " · $move" else ""
                 val gimmickText = if (gimmick.isNotBlank()) " ($gimmick)" else ""
+                val buttonOrder = row.optString("buttonOrder")
+                val buttonOrderText = if (buttonOrder.isNotBlank()) " · 버튼 순서: $buttonOrder" else ""
                 val damageText = if (damage > 0) " · 화력 $damage" else ""
-                lines.add("${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
+                lines.add("${i + 1}턴  $name$rankText$moveText$gimmickText$buttonOrderText$damageText")
             }
             if (lines.isEmpty()) lines.add("보유 태그를 등록하면 추천이 표시됩니다.")
             decoded.optJSONArray("tickets")?.let {
