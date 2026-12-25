@@ -392,13 +392,15 @@ open class MainActivity : Activity() {
     }
 
     private fun pickSub(slot: Int, button: Button) {
-        val input = EditText(this).apply {
+        // The rows must take their text colour from the light dialog, not from this window.
+        val themed = android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        val input = EditText(themed).apply {
             hint = "서브 이름 검색"
             setSingleLine(true)
         }
         val shown = mutableListOf<String>()
-        val listAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, shown)
-        val list = ListView(this).apply { adapter = listAdapter }
+        val listAdapter = ArrayAdapter(themed, android.R.layout.simple_list_item_1, shown)
+        val list = ListView(themed).apply { adapter = listAdapter }
         val filter = {
             val query = input.text.toString().trim()
             shown.clear()
@@ -414,7 +416,7 @@ open class MainActivity : Activity() {
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        val content = LinearLayout(this).apply {
+        val content = LinearLayout(themed).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 16, 32, 0)
             addView(input)
