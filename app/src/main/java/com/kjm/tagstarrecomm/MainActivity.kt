@@ -160,7 +160,7 @@ class MainActivity : Activity() {
     private fun syncBoss(id: String) {
         if (!sourceReady) return
         webView.evaluateJavascript(
-            "window.__tagstarSync ? window.__tagstarSync(\${JSONObject.quote(id)}) : null"
+            "window.__tagstarSync ? window.__tagstarSync(${JSONObject.quote(id)}) : null"
         ) { result ->
             if (result != null && result != "null") consumeRecommendation(result)
         }
@@ -168,10 +168,10 @@ class MainActivity : Activity() {
 
     private fun consumeRecommendation(raw: String) {
         try {
-            val decoded = if (raw.startsWith("\\"")) {
-                JSONObject(raw.substring(1, raw.length - 1)
-                    .replace("\\\\", "\\").replace("\\\"", "\\""))
-            } else JSONObject(raw)
+            val payload = if (raw.startsWith("\"")) {
+                org.json.JSONTokener(raw).nextValue() as String
+            } else raw
+            val decoded = JSONObject(payload)
             if (decoded.has("error")) {
                 status.text = "추천 계산 오류: " + decoded.optString("error")
                 return
@@ -192,14 +192,14 @@ class MainActivity : Activity() {
                 val moveText = if (move.isNotBlank()) " · $move" else ""
                 val gimmickText = if (gimmick.isNotBlank()) " ($gimmick)" else ""
                 val damageText = if (damage > 0) " · 화력 $damage" else ""
-                lines.add("\${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
+                lines.add("${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
             }
             if (lines.isEmpty()) lines.add("보유 태그를 등록하면 추천이 표시됩니다.")
             getSharedPreferences("tagstar", MODE_PRIVATE).edit()
                 .putString("boss", boss)
                 .putString("bossId", bossId)
                 .putString("types", types)
-                .putString("cards", lines.joinToString("\\n"))
+                .putString("cards", lines.joinToString("\n"))
                 .putInt("ownedCount", decoded.optInt("ownedCount"))
                 .putBoolean("ko2", decoded.optBoolean("ko2"))
                 .putBoolean("risky", decoded.optBoolean("risky"))
@@ -211,10 +211,10 @@ class MainActivity : Activity() {
                 spinner.setSelection(index)
                 selectingFromSource = false
             }
-            status.text = "$boss · \${decoded.optInt("ownedCount")}장 보유 · 위젯 추천 갱신 완료"
+            status.text = "$boss · ${decoded.optInt("ownedCount")}장 보유 · 위젯 추천 갱신 완료"
             updateWidgets()
         } catch (e: Exception) {
-            status.text = "추천 결과 처리 실패: \${e.message ?: "알 수 없는 오류"}"
+            status.text = "추천 결과 처리 실패: ${e.message ?: "알 수 없는 오류"}"
         }
     }
 
