@@ -274,7 +274,7 @@ open class MainActivity : Activity() {
                     });
                   } catch(e) { return JSON.stringify({error:String(e)}); }
                 };
-                if (!popup && !window.__tagstarQrWatch) {
+                if (!window.__tagstarPopup && !window.__tagstarQrWatch) {
                   var timer = null;
                   var exportQr = function(name, node) {
                     var draw = function(source) {
