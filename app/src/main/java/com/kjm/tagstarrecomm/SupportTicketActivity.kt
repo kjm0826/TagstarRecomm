@@ -56,7 +56,7 @@ class SupportTicketActivity : Activity() {
         val hint = TextView(this).apply {
             textSize = 16f
             setTextColor(Color.BLACK)
-            setPadding(0, 16, 0, 16)
+            setPadding(8, 16, 8, 16)
         }
         val openApp = android.widget.Button(this).apply {
             text = "원본 화면 열기"
@@ -88,6 +88,6 @@ class SupportTicketActivity : Activity() {
         const val FILE_NAME = "support_tickets.json"
 
         fun qrFile(context: android.content.Context, name: String) =
-            File(context.filesDir, "qr_" + name.replace(File.separator, "_") + ".png")
+            File(context.filesDir, "qrcode_" + name.replace(File.separator, "_") + ".png")
     }
 }
