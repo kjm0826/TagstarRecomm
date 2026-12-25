@@ -4,6 +4,10 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ArrayAdapter
@@ -11,62 +15,241 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private val bosses = listOf("큐레무", "제크로무", "그란돈", "이상해꽃", "레시라무", "단지래플", "애프룡", "케르디오", "플라이곤", "미라이돈")
-    private lateinit var summary: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var spinner: Spinner
+    private lateinit var status: TextView
+    private lateinit var webView: WebView
+    private lateinit var adapter: ArrayAdapter<String>
+    private val bossNames = mutableListOf<String>()
+    private val bossIds = mutableListOf<String>()
+    private var sourceReady = false
+    private var selectingFromSource = false
+    private var retryCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 24, 20, 16) }
-        root.addView(TextView(this).apply { text = "태그추천"; textSize = 25f; setTypeface(null, android.graphics.Typeface.BOLD) })
-        root.addView(TextView(this).apply { text = "보스를 선택해 추천 카드와 공략을 확인하세요."; textSize = 14f; setPadding(0, 8, 0, 16) })
-        val spinner = Spinner(this)
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, bosses)
-        root.addView(spinner)
-        summary = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 18) }
-        root.addView(summary)
-        root.addView(Button(this).apply {
-            text = "선택한 보스 위젯에 적용"
-            setOnClickListener { updateBoss(spinner.selectedItem.toString()) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 12, 16, 0)
+        }
+        root.addView(TextView(this).apply {
+            text = "태그스타 추천 위젯"
+            textSize = 21f
+            setTypeface(null, android.graphics.Typeface.BOLD)
         })
+        root.addView(TextView(this).apply {
+            text = "원본 스타더스트 랩의 보스·보유 태그·추천 계산을 연결합니다."
+            textSize = 12f
+            setPadding(0, 4, 0, 8)
+        })
+
+        spinner = Spinner(this)
+        adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, bossNames).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        spinner.adapter = adapter
+        root.addView(spinner)
+
         root.addView(Button(this).apply {
-            text = "원본 스타더스트 랩 열기"
+            text = "선택한 보스 추천을 위젯에 적용"
             setOnClickListener {
-                val view = WebView(this@MainActivity)
-                view.settings.javaScriptEnabled = true
-                view.webViewClient = WebViewClient()
-                view.loadUrl("https://shootdoy.github.io/stardust-lab/")
-                setContentView(view)
+                val index = spinner.selectedItemPosition
+                if (index in bossIds.indices && sourceReady) syncBoss(bossIds[index])
+                else status.text = "원본 데이터 연결을 기다리는 중입니다."
             }
         })
+
+        status = TextView(this).apply {
+            text = "원본 데이터 연결 중…"
+            textSize = 12f
+            setPadding(0, 2, 0, 8)
+        }
+        root.addView(status)
+
+        webView = WebView(this)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.databaseEnabled = true
+        webView.settings.loadsImagesAutomatically = true
+        webView.addJavascriptInterface(SourceBridge(), "TagstarAndroid")
+        webView.webChromeClient = WebChromeClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                retryCount = 0
+                handler.postDelayed({ installSourceBridge() }, 1200)
+            }
+        }
+        root.addView(webView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         setContentView(root)
-        val saved = getSharedPreferences("tagstar", MODE_PRIVATE).getString("boss", "큐레무")
-        spinner.setSelection(bosses.indexOf(saved).coerceAtLeast(0))
-        updateBoss(spinner.selectedItem.toString())
+
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                updateBoss(bosses[position])
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: android.view.View?,
+                position: Int,
+                id: Long
+            ) {
+                if (!selectingFromSource && sourceReady && position in bossIds.indices) {
+                    syncBoss(bossIds[position])
+                }
+            }
+        }
+        webView.loadUrl("https://shootdoy.github.io/stardust-lab/")
+    }
+
+    private fun installSourceBridge() {
+        val script = """
+            (function() {
+              try {
+                if (typeof BOSSES === 'undefined' || typeof buildSeq !== 'function' ||
+                    typeof setBoss !== 'function' || typeof renderAll !== 'function') return null;
+                window.__tagstarBossList = BOSSES.map(function(b) {
+                  return {id:b.id, name:b.n, rank:b.r, set:b.s};
+                });
+                window.__tagstarSync = function(id) {
+                  try {
+                    if (id && BOSSES.some(function(b){return b.id === id;})) setBoss(id, false);
+                    renderAll();
+                    if (typeof save === 'function') save();
+                    var boss = BOSSES.find(function(b){return b.id === bossId;});
+                    if (!boss) return null;
+                    var seq = buildSeq(boss);
+                    var turns = seq.slice(0,3).map(function(r, i) {
+                      var c = r && r.c ? r.c : {};
+                      var move = r && r.move ? r.move : {};
+                      return {
+                        turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '',
+                        move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
+                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand)
+                      };
+                    });
+                    return JSON.stringify({
+                      bossId:bossId, boss:boss.n, rank:boss.r,
+                      types:(boss.t || []).join(' / '), turns:turns,
+                      ownedCount:owned ? owned.size : 0,
+                      ko2:!!seq.ko2, risky:!!seq.risky, failed:!!seq.failed
+                    });
+                  } catch(e) { return JSON.stringify({error:String(e)}); }
+                };
+                TagstarAndroid.onBossList(JSON.stringify(window.__tagstarBossList));
+                return window.__tagstarSync(null);
+              } catch(e) { return null; }
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script) { result ->
+            if (result == null || result == "null") {
+                retryCount++
+                if (retryCount < 20) handler.postDelayed({ installSourceBridge() }, 1000)
+                else status.text = "원본 계산 엔진을 불러오지 못했습니다. 인터넷 연결을 확인하세요."
+                return@evaluateJavascript
+            }
+            sourceReady = true
+            val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+            if (!savedId.isNullOrBlank()) syncBoss(savedId) else consumeRecommendation(result)
+        }
+    }
+
+    private fun syncBoss(id: String) {
+        if (!sourceReady) return
+        webView.evaluateJavascript(
+            "window.__tagstarSync ? window.__tagstarSync(\${JSONObject.quote(id)}) : null"
+        ) { result ->
+            if (result != null && result != "null") consumeRecommendation(result)
+        }
+    }
+
+    private fun consumeRecommendation(raw: String) {
+        try {
+            val decoded = if (raw.startsWith("\\"")) {
+                JSONObject(raw.substring(1, raw.length - 1)
+                    .replace("\\\\", "\\").replace("\\\"", "\\""))
+            } else JSONObject(raw)
+            if (decoded.has("error")) {
+                status.text = "추천 계산 오류: " + decoded.optString("error")
+                return
+            }
+            val boss = decoded.optString("boss", "보스")
+            val bossId = decoded.optString("bossId")
+            val types = decoded.optString("types")
+            val turns = decoded.optJSONArray("turns") ?: JSONArray()
+            val lines = mutableListOf<String>()
+            for (i in 0 until turns.length()) {
+                val row = turns.optJSONObject(i) ?: continue
+                val name = row.optString("name", "미추천")
+                val rank = row.optString("rank")
+                val move = row.optString("move")
+                val gimmick = row.optString("gimmick")
+                val damage = row.optInt("damage", 0)
+                val rankText = if (rank.isNotBlank()) " ★$rank" else ""
+                val moveText = if (move.isNotBlank()) " · $move" else ""
+                val gimmickText = if (gimmick.isNotBlank()) " ($gimmick)" else ""
+                val damageText = if (damage > 0) " · 화력 $damage" else ""
+                lines.add("\${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
+            }
+            if (lines.isEmpty()) lines.add("보유 태그를 등록하면 추천이 표시됩니다.")
+            getSharedPreferences("tagstar", MODE_PRIVATE).edit()
+                .putString("boss", boss)
+                .putString("bossId", bossId)
+                .putString("types", types)
+                .putString("cards", lines.joinToString("\\n"))
+                .putInt("ownedCount", decoded.optInt("ownedCount"))
+                .putBoolean("ko2", decoded.optBoolean("ko2"))
+                .putBoolean("risky", decoded.optBoolean("risky"))
+                .apply()
+
+            val index = bossIds.indexOf(bossId)
+            if (index >= 0 && spinner.selectedItemPosition != index) {
+                selectingFromSource = true
+                spinner.setSelection(index)
+                selectingFromSource = false
+            }
+            status.text = "$boss · \${decoded.optInt("ownedCount")}장 보유 · 위젯 추천 갱신 완료"
+            updateWidgets()
+        } catch (e: Exception) {
+            status.text = "추천 결과 처리 실패: \${e.message ?: "알 수 없는 오류"}"
+        }
+    }
+
+    private fun updateWidgets() {
+        val manager = AppWidgetManager.getInstance(this)
+        val ids = manager.getAppWidgetIds(ComponentName(this, RecommendationWidgetProvider::class.java))
+        RecommendationWidgetProvider().onUpdate(this, manager, ids)
+    }
+
+    inner class SourceBridge {
+        @JavascriptInterface
+        fun onBossList(json: String) {
+            runOnUiThread {
+                try {
+                    val array = JSONArray(json)
+                    bossNames.clear()
+                    bossIds.clear()
+                    for (i in 0 until array.length()) {
+                        val item = array.getJSONObject(i)
+                        bossNames.add(item.optString("name") + " · ★" + item.optString("rank"))
+                        bossIds.add(item.optString("id"))
+                    }
+                    adapter.notifyDataSetChanged()
+                    sourceReady = true
+                } catch (_: Exception) {
+                    status.text = "보스 목록을 읽지 못했습니다."
+                }
             }
         }
     }
 
-    private fun updateBoss(boss: String) {
-        val lines = if (boss == "큐레무") listOf(
-            "1. 엠페르트 ★5 · 초월나선연격 · 강철 ×2",
-            "2. 초염몽 ★5 · 전력무쌍격렬권 · 격투 ×2",
-            "3. 메타그로스 ★6 · 다이스틸 · 강철 ×2"
-        ) else listOf(
-            "1. 공략 데이터 수록 준비 중",
-            "2. 원본 사이트에서 추천 확인",
-            "3. 보유 카드 최적화는 후속 구현 예정"
-        )
-        summary.text = "추천 카드\n" + lines.joinToString("\n")
-        getSharedPreferences("tagstar", MODE_PRIVATE).edit()
-            .putString("boss", boss).putString("cards", lines.joinToString("\n")).apply()
-        val manager = AppWidgetManager.getInstance(this)
-        val component = ComponentName(this, RecommendationWidgetProvider::class.java)
-        RecommendationWidgetProvider().onUpdate(this, manager, manager.getAppWidgetIds(component))
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        webView.removeJavascriptInterface("TagstarAndroid")
+        webView.destroy()
+        super.onDestroy()
     }
 }
