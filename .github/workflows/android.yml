@@ -1,6 +1,8 @@
 name: Android APK
 on:
   push:
+    branches: [ main, feature/widget-port ]
+  pull_request:
     branches: [ main ]
   pull_request:
     branches: [ main ]
@@ -19,6 +21,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      # Reuse one debug key so a new APK installs over the previous one.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
@@ -26,3 +33,4 @@ jobs:
           name: tagstar-recommend-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30

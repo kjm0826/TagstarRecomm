@@ -1,12 +1,231 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="14dp" android:background="#FF202938">
-    <TextView android:id="@+id/widgetTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="태그추천 · 큐레무" android:textColor="#FFFFFFFF" android:textStyle="bold" android:textSize="16sp"/>
-    <TextView android:id="@+id/widgetCards" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:gravity="center_vertical"
-        android:text="1. 엠페르트 ★5 · 강철&#10;2. 초염몽 ★5 · 격투&#10;3. 메타그로스 ★6 · 강철"
-        android:textColor="#FFFFFFFF" android:textSize="13sp" android:lineSpacingExtra="5dp"/>
-    <TextView android:id="@+id/widgetHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="눌러서 보스 변경 및 전체 공략 보기" android:textColor="#FFB9C7D8" android:textSize="11sp"/>
+    android:id="@+id/widgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="#FF17112D">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:id="@+id/widgetBossImage"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="선택한 보스 이미지" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="9dp">
+            <TextView
+                android:id="@+id/widgetTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="TAGSTAR · 보스 검색"
+                android:textColor="#FFFFFFFF"
+                android:textStyle="bold"
+                android:textSize="16sp"
+                android:maxLines="1" />
+            <TextView
+                android:id="@+id/widgetTypes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="보스 타입"
+                android:textColor="#FFBCA9FF"
+                android:textSize="11sp"
+                android:maxLines="3" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/widgetStores"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="매장"
+            android:textColor="#FFD9CCFF"
+            android:textStyle="bold"
+            android:textSize="12sp" />
+        <TextView
+            android:id="@+id/widgetTrainerId"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="ID QR"
+            android:textColor="#FFD9CCFF"
+            android:textStyle="bold"
+            android:textSize="12sp" />
+        <ImageView
+            android:id="@+id/widgetSearchIcon"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="8dp"
+            android:src="@android:drawable/ic_menu_search"
+            android:tint="#FFFFFFFF"
+            android:contentDescription="보스 검색" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="7dp"
+        android:layout_marginBottom="5dp"
+        android:background="#FF514268" />
+
+    <TextView
+        android:id="@+id/widgetSubs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="5dp"
+        android:text="서브 미선택"
+        android:textColor="#FFFFC56E"
+        android:textStyle="bold"
+        android:textSize="11sp"
+        android:maxLines="1" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="추천 포켓몬"
+        android:textColor="#FFD9CCFF"
+        android:textStyle="bold"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="4dp"
+        android:paddingBottom="2dp">
+        <ImageView
+            android:id="@+id/widgetTurnImage1"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="1턴 추천 포켓몬" />
+        <TextView
+            android:id="@+id/widgetTurn1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingStart="8dp"
+            android:text="1턴 추천"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:maxLines="3" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+        <ImageView
+            android:id="@+id/widgetTurnImage2"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="2턴 추천 포켓몬" />
+        <TextView
+            android:id="@+id/widgetTurn2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingStart="8dp"
+            android:text="2턴 추천"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:maxLines="3" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+        <ImageView
+            android:id="@+id/widgetTurnImage3"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="3턴 추천 포켓몬" />
+        <TextView
+            android:id="@+id/widgetTurn3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingStart="8dp"
+            android:text="3턴 추천"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:maxLines="3" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="5dp"
+        android:background="#FF514268" />
+
+    <LinearLayout
+        android:id="@+id/widgetSupportArea"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:id="@+id/widgetSupportImage"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:scaleType="centerCrop"
+            android:contentDescription="서포트 카드 이미지" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="8dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="서포트 티켓 추천 · 눌러서 QR 보기"
+                android:textColor="#FFD9CCFF"
+                android:textStyle="bold"
+                android:textSize="11sp" />
+            <TextView
+                android:id="@+id/widgetSupport"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="추천 서포트"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:maxLines="3" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widgetHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:text="앱에서 보스를 선택하세요."
+        android:textColor="#FFB9C7D8"
+        android:textSize="9sp"
+        android:maxLines="1" />
 </LinearLayout>
