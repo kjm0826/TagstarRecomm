@@ -139,8 +139,10 @@ class MainActivity : Activity() {
                     var turns = seq.slice(0,3).map(function(r, i) {
                       var c = r && r.c ? r.c : {};
                       var move = r && r.move ? r.move : {};
+                      var artKey = c.s + '-' + c.r + '-' + c.n;
+                      var imageUrl = TAGART.indexOf(artKey) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(artKey) + '.webp?v=db94b25ae7a6' : '';
                       return {
-                        turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '',
+                        turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
                         move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
                         damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand)
                       };
@@ -148,7 +150,8 @@ class MainActivity : Activity() {
                     return JSON.stringify({
                       bossId:bossId, boss:boss.n, rank:boss.r,
                       types:(boss.t || []).join(' / '), turns:turns,
-                      support: supportBest,
+                      bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
+                      support: supportBest.map(function(s){return {name:s.n,type:s.t,move:s.mv,score:s.score,imageBase64:SUPIMG[s.n] || ''};}),
                       supportRank: supportList,
                       supportMode: supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
                       ownedCount:owned ? owned.size : 0,
