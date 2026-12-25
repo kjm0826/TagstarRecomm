@@ -56,7 +56,7 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 val row = turnRows.optJSONObject(i)
                 if (row == null) {
                     views.setTextViewText(turnTextIds[i],
-                        if (count == 0) "${i + 1}턴 · 보유 태그를 등록하세요" else "${i + 1}턴 · 없음")
+                        if (count == 0) "${i + 1}순위 · 보유 태그를 등록하세요" else "${i + 1}순위 · 없음")
                     views.setImageViewResource(turnImageIds[i], 0)
                     continue
                 }
@@ -69,11 +69,11 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 val repeated = firstTurn.put(key, i + 1) != null
                 if (repeated || row.optBoolean("random")) {
                     views.setImageViewResource(turnImageIds[i], 0)
-                    views.setTextViewText(turnTextIds[i], "${i + 1}턴 · 없음")
+                    views.setTextViewText(turnTextIds[i], "${i + 1}순위 · 없음")
                     continue
                 }
                 val line = buildString {
-                    append("${i + 1}턴  $name")
+                    append("${i + 1}순위  $name")
                     if (rank.isNotBlank()) append(" ★$rank")
                     if (move.isNotBlank()) append("\n$move")
                     if (gimmick.isNotBlank()) append(" · $gimmick")

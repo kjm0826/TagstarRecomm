@@ -129,6 +129,38 @@ class MainActivity : Activity() {
                 window.__tagstarBossList = BOSSES.map(function(b) {
                   return {id:b.id, name:b.n, rank:b.r, set:b.s};
                 });
+                // Best three different Pokemon: ask the source calculator again without the ones already picked.
+                window.__tagstarPicks = function(boss, seq) {
+                  if (!owned || !owned.size) return [];
+                  var original = Array.from(owned), picks = [], names = {};
+                  var real = function(r) { return r && r.c && !r.rand; };
+                  var has = function(rows, c) {
+                    return rows.some(function(r) { return real(r) && r.c.n === c.n && r.c.r === c.r; });
+                  };
+                  try {
+                    var rows = seq;
+                    for (var round = 0; round < 20 && picks.length < 3; round++) {
+                      rows.filter(real).forEach(function(r) {
+                        if (picks.length < 3 && !names[r.c.n]) { names[r.c.n] = true; picks.push(r); }
+                      });
+                      var first = rows.filter(real)[0];
+                      if (picks.length >= 3 || !first) break;
+                      // Find which owned entry produced the first pick by removing one at a time.
+                      var removed = Array.from(owned).some(function(key) {
+                        owned.delete(key);
+                        if (!has(buildSeq(boss), first.c)) return true;
+                        owned.add(key);
+                        return false;
+                      });
+                      if (!removed) break;
+                      rows = buildSeq(boss);
+                    }
+                  } finally {
+                    owned.clear();
+                    original.forEach(function(key) { owned.add(key); });
+                  }
+                  return picks;
+                };
                 window.__tagstarSync = function(id) {
                   try {
                     if (id && BOSSES.some(function(b){return b.id === id;})) setBoss(id, false);
@@ -151,7 +183,7 @@ class MainActivity : Activity() {
                     }).sort(function(a,b){return b.score-a.score;});
                     var supportTop = supportList.length ? supportList[0].score : 0;
                     var supportBest = supportList.filter(function(s){return s.score===supportTop;});
-                    var turns = seq.slice(0,3).map(function(r, i) {
+                    var turns = window.__tagstarPicks(boss, seq).map(function(r, i) {
                       var c = r && r.c ? r.c : {};
                       var move = r && r.move ? r.move : {};
                       var artKey = c.s + '-' + c.r + '-' + c.n;
@@ -279,7 +311,7 @@ class MainActivity : Activity() {
                 val moveText = if (move.isNotBlank()) " · $move" else ""
                 val gimmickText = if (gimmick.isNotBlank()) " ($gimmick)" else ""
                 val damageText = if (damage > 0) " · 화력 $damage" else ""
-                lines.add("${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
+                lines.add("${i + 1}순위  $name$rankText$moveText$gimmickText$damageText")
             }
             if (lines.isEmpty()) lines.add("보유 태그를 등록하면 추천이 표시됩니다.")
             decoded.optJSONArray("tickets")?.let {
