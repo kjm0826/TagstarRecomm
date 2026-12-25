@@ -37,7 +37,10 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 if (weak.isBlank()) types else "$types\n약점 $weak"
             })
             views.setTextViewText(R.id.widgetSupport,
-                if (supportName.isBlank()) "서포트 추천 대기" else "$supportName · $supportMove")
+                if (supportName.isBlank()) "서포트 추천 대기" else {
+                    val strength = prefs.getString("supportEff", "").orEmpty()
+                    "$supportName · $supportMove" + if (strength.isBlank()) "" else " · $strength"
+                })
             val state = when {
                 count == 0 -> "보유 태그 미등록"
                 ko2 -> "보유 ${count}장 · 2턴 격파 가능"
@@ -74,6 +77,8 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 val line = buildString {
                     append("${i + 1}턴  $name")
                     if (rank.isNotBlank()) append(" ★$rank")
+                    val strength = row.optString("eff")
+                    if (strength.isNotBlank()) append(" · $strength")
                     if (row.optBoolean("reused")) append("\n※ 상성 최적 태그 재사용")
                     else if (move.isNotBlank()) append("\n" + (if (row.optBoolean("backup")) "※ 후순위 · " else "") + move)
                     if (gimmick.isNotBlank()) append(" · $gimmick")

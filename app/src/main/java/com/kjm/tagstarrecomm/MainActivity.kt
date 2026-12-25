@@ -198,11 +198,16 @@ open class MainActivity : Activity() {
                       supportFoes = trainer.start.map(function(id){return SUBBY.get(id);});
                       supportFoes.push(SUBBY.get(trainer.rep));
                     }
+                    // "type×multiplier" of one attack type against the boss, or empty when the type is unknown.
+                    var effLabel = function(t) {
+                      if (typeof t !== 'string' || !t || typeof eff !== 'function') return '';
+                      return t + '×' + (Math.round(eff(t, boss.t) * 100) / 100);
+                    };
                     var supportList = SUPPORT.map(function(s) {
                       var score = supportFoes
                         ? supportFoes.filter(function(f){return f && eff(s.t, f.t) > 1;}).length
                         : eff(s.t, boss.t);
-                      return {name:s.n, type:s.t, move:s.mv, score:score};
+                      return {name:s.n, type:s.t, move:s.mv, score:score, eff:effLabel(s.t)};
                     }).sort(function(a,b){return b.score-a.score;});
                     var supportTop = supportList.length ? supportList[0].score : 0;
                     var supportBest = supportList.filter(function(s){return s.score===supportTop;});
@@ -214,7 +219,8 @@ open class MainActivity : Activity() {
                       return {
                         turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
                         move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
-                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused, backup:!!r.backup
+                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused, backup:!!r.backup,
+                        eff:effLabel(move.t || move.type)
                       };
                     });
                     return JSON.stringify({
@@ -227,7 +233,7 @@ open class MainActivity : Activity() {
                         .sort(function(a,b){return b.m - a.m;})
                         .map(function(x){return x.t + '×' + (Math.round(x.m * 10) / 10);}).join(' '),
                       bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
-                      support: supportBest.map(function(s){return {name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
+                      support: supportBest.map(function(s){return {eff:s.eff,name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
                       supportRank: supportList,
                       tickets: supportList.map(function(s){return {name:s.name,move:s.move,imageBase64:SUPIMG[s.name] || ''};}),
                       supportMode: supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
@@ -376,6 +382,7 @@ open class MainActivity : Activity() {
                 .putString("bossId", bossId)
                 .putString("types", types)
                 .putString("weak", decoded.optString("weak"))
+                .putString("supportEff", support.optJSONObject(0)?.optString("eff") ?: "")
                 .putString("cards", lines.joinToString("\n"))
                 .putString("turnsJson", turns.toString())
                 .putString("bossImageUrl", decoded.optString("bossImageUrl"))
