@@ -29,9 +29,11 @@ class MainActivity : Activity() {
     private var sourceReady = false
     private var selectingFromSource = false
     private var retryCount = 0
+    private var openSearchWhenReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openSearchWhenReady = intent.getBooleanExtra("open_boss_search", false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 12, 16, 0)
@@ -267,9 +269,25 @@ class MainActivity : Activity() {
                     }
                     adapter.notifyDataSetChanged()
                     sourceReady = true
+                    if (openSearchWhenReady && bossNames.isNotEmpty()) {
+                        openSearchWhenReady = false
+                        handler.postDelayed({ if (!isFinishing) spinner.performClick() }, 250)
+                    }
                 } catch (_: Exception) {
                     status.text = "보스 목록을 읽지 못했습니다."
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_boss_search", false)) {
+            if (sourceReady && bossNames.isNotEmpty()) {
+                handler.post { if (!isFinishing) spinner.performClick() }
+            } else {
+                openSearchWhenReady = true
             }
         }
     }
