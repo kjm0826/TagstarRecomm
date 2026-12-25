@@ -491,7 +491,7 @@ open class MainActivity : Activity() {
         val searchInput = android.widget.EditText(this).apply {
             hint = "포켓몬 이름 검색"
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setPadding(18, 12, 18, 12)
