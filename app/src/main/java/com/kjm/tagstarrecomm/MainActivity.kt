@@ -652,7 +652,6 @@ open class MainActivity : Activity() {
             }
             status.text = "$boss · ${decoded.optInt("ownedCount")}장 보유 · 위젯 추천 갱신 완료"
             updateWidgets()
-            if (popup && bossId == pickedBossId) finish()
         } catch (e: Exception) {
             status.text = "추천 결과 처리 실패: ${e.message ?: "알 수 없는 오류"}"
         }
