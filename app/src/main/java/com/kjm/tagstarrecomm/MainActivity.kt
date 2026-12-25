@@ -66,6 +66,8 @@ open class MainActivity : Activity() {
         webView.settings.cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         if (popup) {
             webView.addJavascriptInterface(SourceBridge(), "TagstarAndroid")
+        } else {
+            webView.addJavascriptInterface(QrBridge(), "TagstarAndroid")
         }
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
@@ -74,6 +76,8 @@ open class MainActivity : Activity() {
                 if (popup) {
                     retryCount = 0
                     handler.postDelayed({ installSourceBridge() }, 100)
+                } else {
+                    handler.postDelayed({ installQrWatcher() }, 500)
                 }
             }
         }
@@ -146,6 +150,69 @@ open class MainActivity : Activity() {
         }
 
         webView.loadUrl("https://shootdoy.github.io/stardust-lab/")
+    }
+
+    // The full app keeps the QR auto-save feature without enabling widget controls.
+    private fun installQrWatcher() {
+        val script = """
+            (function() {
+              try {
+                if (window.__tagstarQrWatch) return;
+                var timer = null;
+                var exportQr = function(name, node) {
+                  var draw = function(source) {
+                    var canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 1000;
+                    var ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(0, 0, 1000, 1000);
+                    ctx.imageSmoothingEnabled = false;
+                    ctx.drawImage(source, 80, 80, 840, 840);
+                    TagstarAndroid.onQr(name, canvas.toDataURL('image/png'));
+                  };
+                  try {
+                    if (node.tagName.toLowerCase() !== 'svg') { draw(node); return; }
+                    var copy = node.cloneNode(true);
+                    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                    copy.setAttribute('width', '840');
+                    copy.setAttribute('height', '840');
+                    var image = new Image();
+                    image.onload = function() { draw(image); };
+                    image.src = 'data:image/svg+xml;charset=utf-8,' +
+                      encodeURIComponent(new XMLSerializer().serializeToString(copy));
+                  } catch(e) { TagstarAndroid.onQr(name, ''); }
+                };
+                var findQr = function() {
+                  var supportRows = typeof SUPPORT !== 'undefined' ? SUPPORT : [];
+                  var nodes = document.querySelectorAll('img,canvas,svg');
+                  for (var i = 0; i < nodes.length; i++) {
+                    var rect = nodes[i].getBoundingClientRect();
+                    if (rect.width < 100 || Math.abs(rect.width - rect.height) > rect.width * 0.15) continue;
+                    if (rect.top < 0 || rect.bottom > window.innerHeight) continue;
+                    var box = nodes[i].parentElement;
+                    for (var d = 0; box && box !== document.body && d < 6; d++, box = box.parentElement) {
+                      var text = box.innerText || '';
+                      var found = text.indexOf('서포트') < 0 ? null :
+                        supportRows.filter(function(s){return text.indexOf(s.n) >= 0 && text.indexOf(s.mv) >= 0;})
+                          .sort(function(a,b){return b.n.length - a.n.length;})[0];
+                      if (found) { exportQr(found.n, nodes[i]); return; }
+                      if (text.indexOf('트레이너') >= 0 || /(^|[^A-Za-z])ID([^A-Za-z]|$)/.test(text)) {
+                        exportQr('트레이너 ID', nodes[i]);
+                        return;
+                      }
+                    }
+                  }
+                };
+                window.__tagstarQrWatch = new MutationObserver(function() {
+                  clearTimeout(timer);
+                  timer = setTimeout(findQr, 600);
+                });
+                window.__tagstarQrWatch.observe(document.body, {subtree:true, childList:true, attributes:true});
+                findQr();
+              } catch(e) {}
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     private fun installSourceBridge() {
@@ -790,7 +857,9 @@ open class MainActivity : Activity() {
             SupportTicketActivity.qrFile(this, name).writeBytes(bytes)
             Toast.makeText(this, "$name QR 저장 완료", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            status.text = "QR 저장 실패: ${e.message ?: "알 수 없는 오류"}"
+            val message = "QR 저장 실패: ${e.message ?: "알 수 없는 오류"}"
+            if (popup) status.text = message
+            else Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -930,6 +999,13 @@ open class MainActivity : Activity() {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(ComponentName(this, RecommendationWidgetProvider::class.java))
         RecommendationWidgetProvider().onUpdate(this, manager, ids)
+    }
+
+    inner class QrBridge {
+        @JavascriptInterface
+        fun onQr(name: String, dataUrl: String) {
+            runOnUiThread { saveQr(name, dataUrl) }
+        }
     }
 
     inner class SourceBridge {
