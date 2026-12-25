@@ -137,52 +137,7 @@ open class MainActivity : Activity() {
                 window.__tagstarBossList = BOSSES.map(function(b) {
                   return {id:b.id, name:b.n, rank:b.r, set:b.s};
                 });
-                // Three different Pokemon. Missing ranks come from asking the source calculator again
-                // without the tags already picked; the last resort repeats the hardest hitting one.
-                window.__tagstarPicks = function(boss, seq) {
-                  var names = {}, picks = [];
-                  var real = function(r) { return r && r.c && !r.rand; };
-                  var take = function(rows, backup) {
-                    rows.filter(real).forEach(function(r) {
-                      if (picks.length < 3 && !names[r.c.n]) {
-                        names[r.c.n] = true;
-                        picks.push(Object.assign({}, r, {backup:backup}));
-                      }
-                    });
-                  };
-                  var has = function(rows, c) {
-                    return rows.some(function(r) { return real(r) && r.c.n === c.n && r.c.r === c.r; });
-                  };
-                  take(seq, false);
-                  if (picks.length && picks.length < 3 && owned instanceof Set) {
-                    var original = Array.from(owned);
-                    try {
-                      var rows = seq;
-                      for (var round = 0; round < 20 && picks.length < 3; round++) {
-                        var first = rows.filter(real)[0];
-                        if (!first) break;
-                        var removed = Array.from(owned).some(function(key) {
-                          owned.delete(key);
-                          if (!has(buildSeq(boss), first.c)) return true;
-                          owned.add(key);
-                          return false;
-                        });
-                        if (!removed) break;
-                        rows = buildSeq(boss);
-                        take(rows, true);
-                      }
-                    } finally {
-                      owned.clear();
-                      original.forEach(function(key) { owned.add(key); });
-                    }
-                  }
-                  if (picks.length) {
-                    var best = picks.reduce(function(a, b) { return (b.dmg || 0) > (a.dmg || 0) ? b : a; });
-                    while (picks.length < 3) picks.push(Object.assign({}, best, {reused:true}));
-                  }
-                  return picks;
-                };
-                // Sub opponents have a random rank, so assume the highest one of that name.
+                // Use the original Stardust Lab party matcher. Do not re-rank or trim its results.
                 var subPool = function() {
                   var all = typeof SUBBY !== 'undefined' ? Array.from(SUBBY.values()) : [];
                   return all.concat(BOSSES).filter(function(f){return f && f.n && f.t;});
@@ -201,38 +156,23 @@ open class MainActivity : Activity() {
                   return exact[0] || subPool().filter(function(f){return f.n === selected.name;})
                     .sort(function(a,b){return (b.r || 0) - (a.r || 0);})[0];
                 };
-                // One different Pokemon per opponent, maximising each one's share of the best power
-                // available against that opponent. The boss counts a little more.
-                window.__tagstarMatch = function(boss, subs) {
-                  var foes = [boss].concat(subs);
-                  while (foes.length < 3) foes.push(boss);
-                  var cache = new Map();
-                  var options = foes.map(function(f) {
-                    if (!cache.has(f)) {
-                      var list = [];
-                      try {
-                        list = window.__tagstarPicks(f, buildSeq(f)).filter(function(p){return !p.reused;});
-                      } catch(e) {}
-                      cache.set(f, list);
+
+                // Capture the source's own assignPlans() result after renderFoes() runs.
+                if (!window.__tagstarAssignCapture && typeof assignPlans === 'function') {
+                  window.__tagstarAssignCapture = true;
+                  window.__tagstarAssignments = [];
+                  var originalAssignPlans = assignPlans;
+                  window.assignPlans = function() {
+                    var result = originalAssignPlans.apply(this, arguments);
+                    var cols = arguments[0];
+                    if (Array.isArray(cols) && cols.length === 3 &&
+                        cols[0] === 0 && cols[1] === 'B' && cols[2] === 1) {
+                      window.__tagstarAssignments.push(result);
                     }
-                    var found = cache.get(f);
-                    return found.length ? found : [null];
-                  });
-                  var best = null, bestScore = -Infinity;
-                  options[0].forEach(function(a) { options[1].forEach(function(b) { options[2].forEach(function(c) {
-                    var used = {}, score = 0;
-                    var rows = [a, b, c].map(function(p, i) {
-                      if (!p) return {rand:true, foe:foes[i]};
-                      var top = Math.max.apply(null, options[i].map(function(o){return o.dmg || 0;})) || 1;
-                      var reused = !!used[p.c.n];
-                      used[p.c.n] = true;
-                      score += (i === 0 ? 1.2 : 1) * (p.dmg || 0) / top - (reused ? 10 : 0);
-                      return Object.assign({}, p, {foe:foes[i], reused:reused, backup:false});
-                    });
-                    if (score > bestScore) { bestScore = score; best = rows; }
-                  }); }); });
-                  return best;
-                };
+                    return result;
+                  };
+                }
+
                 window.__tagstarSync = function(id) {
                   try {
                     if (id && BOSSES.some(function(b){return b.id === id;})) {
@@ -242,14 +182,25 @@ open class MainActivity : Activity() {
                     }
                     var boss = BOSSES.find(function(b){return b.id === bossId;});
                     if (!boss) return null;
-                    var seq = buildSeq(boss);
+
+                    var selectedSubs = (window.__tagstarSubs || []).map(window.__tagstarFoe);
+                    var subIds = [0, 1].map(function(i) {
+                      return selectedSubs[i] && selectedSubs[i].id ? selectedSubs[i].id : null;
+                    });
+                    if (typeof foes !== 'undefined' && typeof mode !== 'undefined' && mode === '지역') {
+                      foes = subIds;
+                    }
+                    if (typeof window.__tagstarAssignments !== 'undefined') {
+                      window.__tagstarAssignments = [];
+                    }
+                    renderAll();
+
                     var supportFoes = null;
                     if (typeof tbMode === 'function' && tbMode() && typeof tbTrainer === 'function') {
                       var trainer = tbTrainer();
                       supportFoes = trainer.start.map(function(id){return SUBBY.get(id);});
                       supportFoes.push(SUBBY.get(trainer.rep));
                     }
-                    // "type×multiplier" of one attack type against the boss, or empty when the type is unknown.
                     var effLabel = function(t, foe) {
                       if (typeof t !== 'string' || !t || typeof eff !== 'function') return '';
                       return t + '×' + (Math.round(eff(t, (foe || boss).t) * 100) / 100);
@@ -262,37 +213,62 @@ open class MainActivity : Activity() {
                     }).sort(function(a,b){return b.score-a.score;});
                     var supportTop = supportList.length ? supportList[0].score : 0;
                     var supportBest = supportList.filter(function(s){return s.score===supportTop;});
-                    var subs = (window.__tagstarSubs || []).map(window.__tagstarFoe).filter(Boolean);
-                    var rows = subs.length && owned && owned.size ? window.__tagstarMatch(boss, subs)
-                      : window.__tagstarPicks(boss, seq);
-                    var turns = rows.map(function(r, i) {
-                      var c = r && r.c ? r.c : {};
-                      var move = r && r.move ? r.move : {};
+
+                    var rows = [];
+                    var partyRows = null;
+                    if (typeof window.__tagstarAssignments !== 'undefined' &&
+                        window.__tagstarAssignments.length) {
+                      var assignments = window.__tagstarAssignments;
+                      partyRows = assignments.slice().reverse().find(function(a){return a && !a.failed;}) || assignments[0];
+                    }
+                    if (partyRows && selectedSubs.some(Boolean) && typeof mode !== 'undefined' && mode === '지역') {
+                      var partyFoes = [SUBBY.get(subIds[0]), boss, SUBBY.get(subIds[1])];
+                      rows = partyRows.map(function(r, i) {
+                        return {result:r, foe:partyFoes[i] || boss};
+                      });
+                    } else {
+                      var rotPick = typeof pickUsable === 'function' ? pickUsable(boss) : null;
+                      var seq = buildSeq(boss, rotPick ? rotPick.id : null, false, true);
+                      var scoreSeq = tagClass === 'B'
+                        ? buildSeq(boss, rotPick ? rotPick.id : null, false, false, true, seq) : null;
+                      if (scoreSeq && hsRec[mode] === 1) seq = scoreSeq;
+                      rows = seq.map(function(r) { return {result:r, foe:boss}; });
+                    }
+
+                    var turns = rows.map(function(item, i) {
+                      var r = item && item.result ? item.result : {};
+                      var c = r.c || {};
+                      var move = r.m || r.move || {};
+                      var foe = item.foe || boss;
                       var artKey = c.s + '-' + c.r + '-' + c.n;
-                      var imageUrl = TAGART.indexOf(artKey) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(artKey) + '.webp?v=db94b25ae7a6' : '';
+                      var imageUrl = TAGART.indexOf(artKey) >= 0
+                        ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(artKey) + '.webp?v=db94b25ae7a6' : '';
                       return {
                         turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
                         move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
-                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused, backup:!!r.backup,
-                        eff:effLabel(move.t || move.type, r.foe), foe:r.foe ? r.foe.n : ''
+                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand),
+                        reused:false, backup:false, eff:effLabel(move.t || move.type, foe),
+                        foe:foe.n || ''
                       };
                     });
                     return JSON.stringify({
                       bossId:bossId, boss:boss.n, rank:boss.r,
                       types:(boss.t || []).join(' / '), turns:turns,
-                      // Attack types the source's own chart rates above 1x against this boss, strongest first.
                       weak:['노말','불꽃','물','풀','전기','얼음','격투','독','땅','비행','에스퍼','벌레','바위','고스트','드래곤','악','강철','페어리']
                         .map(function(t){return {t:t, m:typeof eff === 'function' ? eff(t, boss.t) : 1};})
                         .filter(function(x){return x.m > 1;})
                         .sort(function(a,b){return b.m - a.m;})
                         .map(function(x){return x.t + '×' + (Math.round(x.m * 10) / 10);}).join(' '),
-                      bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
-                      support: supportBest.map(function(s){return {eff:s.eff,name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
-                      supportRank: supportList,
-                      tickets: supportList.map(function(s){return {name:s.name,move:s.move,imageBase64:SUPIMG[s.name] || ''};}),
-                      supportMode: supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
+                      bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0
+                        ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
+                      support:supportBest.map(function(s){return {eff:s.eff,name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
+                      supportRank:supportList,
+                      tickets:supportList.map(function(s){return {name:s.name,move:s.move,imageBase64:SUPIMG[s.name] || ''};}),
+                      supportMode:supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
                       ownedCount:owned ? owned.size : 0,
-                      ko2:!!seq.ko2, risky:!!seq.risky, failed:!!seq.failed
+                      ko2:!!(rows[0] && rows[0].result && rows[0].result.ko2),
+                      risky:!!(rows[0] && rows[0].result && rows[0].result.risky),
+                      failed:!!(rows[0] && rows[0].result && rows[0].result.failed)
                     });
                   } catch(e) { return JSON.stringify({error:String(e)}); }
                 };
