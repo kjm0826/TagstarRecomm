@@ -50,13 +50,14 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             val imageTasks = mutableListOf<Pair<Int, String>>()
             if (bossImageUrl.isNotBlank()) imageTasks.add(R.id.widgetBossImage to bossImageUrl)
 
-            // The same tag can be picked for several turns; show it once and mark the repeats.
+            // A repeated or unowned (random) pick is shown as "none".
             val firstTurn = mutableMapOf<String, Int>()
             for (i in 0..2) {
                 val row = turnRows.optJSONObject(i)
                 if (row == null) {
                     views.setTextViewText(turnTextIds[i],
-                        if (count == 0) "${i + 1}턴 · 보유 태그를 등록하세요" else "${i + 1}턴 · 추천 대기")
+                        if (count == 0) "${i + 1}턴 · 보유 태그를 등록하세요" else "${i + 1}턴 · 없음")
+                    views.setImageViewResource(turnImageIds[i], 0)
                     continue
                 }
                 val name = row.optString("name", "미추천")
@@ -65,12 +66,10 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 val gimmick = row.optString("gimmick")
                 val damage = row.optInt("damage", 0)
                 val key = name + "/" + rank
-                val repeatOf = if (row.optBoolean("random")) null else firstTurn[key]
-                if (repeatOf == null) firstTurn[key] = i + 1
-                if (repeatOf != null) {
+                val repeated = firstTurn.put(key, i + 1) != null
+                if (repeated || row.optBoolean("random")) {
                     views.setImageViewResource(turnImageIds[i], 0)
-                    views.setTextViewText(turnTextIds[i],
-                        "${i + 1}턴  ${repeatOf}턴 태그 계속" + if (move.isNotBlank()) "\n$move" else "")
+                    views.setTextViewText(turnTextIds[i], "${i + 1}턴 · 없음")
                     continue
                 }
                 val line = buildString {

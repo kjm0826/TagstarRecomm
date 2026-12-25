@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- upright tag with a punched hole and a star -->
+    <path android:fillColor="#FFF4F0FF" android:fillType="evenOdd"
+        android:pathData="M42,26 H66 L76,38 V76 Q76,82 70,82 H38 Q32,82 32,76 V38 Z M54,32 a4,4 0 1,0 0.1,0 Z" />
+    <path android:fillColor="#FFFFC83D"
+        android:pathData="M54,46 L58.1,55.3 L68.3,56.4 L60.7,63.2 L62.8,73.1 L54,68 L45.2,73.1 L47.3,63.2 L39.7,56.4 L49.9,55.3 Z" />
+</vector>
