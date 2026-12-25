@@ -62,7 +62,7 @@ class SupportTicketActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "QR 코드"
         }
-        val side = minOf(width - dp(36), resources.displayMetrics.heightPixels / 2)
+        val side = minOf(width - dp(36), resources.displayMetrics.heightPixels * 2 / 5)
         card.addView(image, LinearLayout.LayoutParams(side, side).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = dp(12)
@@ -82,6 +82,15 @@ class SupportTicketActivity : Activity() {
         }
         card.addView(openApp)
         card.addView(Button(this).apply {
+            text = "사진에서 QR 등록"
+            setOnClickListener {
+                startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),
+                    PICK_IMAGE
+                )
+            }
+        })
+        card.addView(Button(this).apply {
             text = "다른 QR 선택"
             setOnClickListener {
                 AlertDialog.Builder(this@SupportTicketActivity, android.R.style.Theme_Material_Dialog_Alert)
@@ -97,6 +106,23 @@ class SupportTicketActivity : Activity() {
             addView(card, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT))
         })
         show(initialIndex())
+    }
+
+    // Saves the chosen screenshot as the QR of the entry currently shown.
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (requestCode != PICK_IMAGE || resultCode != RESULT_OK) return
+        try {
+            val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: throw IllegalStateException()
+            qrFile(this, names[selected]).outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            show(selected)
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(this, "사진을 불러오지 못했습니다.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     // Index 0 is the trainer ID; tickets follow in recommendation order.
@@ -121,7 +147,7 @@ class SupportTicketActivity : Activity() {
         val bitmap = if (saved.exists()) BitmapFactory.decodeFile(saved.path) else null
         image.setImageBitmap(bitmap)
         hint.text = if (bitmap != null) "배틀 시작 전에 기기로 스캔하세요"
-            else "저장된 QR이 없습니다. 원본 화면에서 이 QR을 한 번 띄우면 저장됩니다."
+            else "저장된 QR이 없습니다. QR 화면을 캡처해 QR 부분만 자른 뒤 사진에서 등록하세요."
         openApp.visibility = if (bitmap != null) android.view.View.GONE else android.view.View.VISIBLE
     }
 
@@ -141,6 +167,7 @@ class SupportTicketActivity : Activity() {
         const val FILE_NAME = "support_tickets.json"
         const val TRAINER_ID = "트레이너 ID"
         const val EXTRA_TRAINER_ID = "trainer_id"
+        private const val PICK_IMAGE = 1
 
         fun qrFile(context: Context, name: String) =
             File(context.filesDir, "qrcode_" + name.replace(File.separator, "_") + ".png")
