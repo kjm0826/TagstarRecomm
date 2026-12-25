@@ -90,14 +90,16 @@ open class MainActivity : Activity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
-        webView.settings.loadsImagesAutomatically = true
+        webView.settings.loadsImagesAutomatically = !popup
+        webView.settings.blockNetworkImage = popup
+        webView.settings.cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         webView.addJavascriptInterface(SourceBridge(), "TagstarAndroid")
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 retryCount = 0
-                handler.postDelayed({ installSourceBridge() }, 1200)
+                handler.postDelayed({ installSourceBridge() }, if (popup) 100 else 1200)
             }
         }
         root.addView(webView, LinearLayout.LayoutParams(
@@ -272,7 +274,7 @@ open class MainActivity : Activity() {
                     });
                   } catch(e) { return JSON.stringify({error:String(e)}); }
                 };
-                if (!window.__tagstarQrWatch) {
+                if (!popup && !window.__tagstarQrWatch) {
                   var timer = null;
                   var exportQr = function(name, node) {
                     var draw = function(source) {
@@ -337,7 +339,7 @@ open class MainActivity : Activity() {
               } catch(e) { return null; }
             })();
         """.trimIndent()
-        webView.evaluateJavascript(subsScript() + script) { result ->
+        webView.evaluateJavascript("window.__tagstarPopup=" + popup + ";" + subsScript() + script) { result ->
             if (result == null || result == "null") {
                 retryCount++
                 if (retryCount < 20) handler.postDelayed({ installSourceBridge() }, 1000)
@@ -346,7 +348,7 @@ open class MainActivity : Activity() {
             }
             sourceReady = true
             handler.removeCallbacks(watchSource)
-            handler.postDelayed(watchSource, 2000)
+            if (!popup) handler.postDelayed(watchSource, 2000)
             val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
             if (!savedId.isNullOrBlank()) syncBoss(savedId) else consumeRecommendation(result)
         }
@@ -742,8 +744,16 @@ open class MainActivity : Activity() {
         }
         val shown = mutableListOf<String>()
         val listAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, shown) {
-            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup) =
-                super.getView(position, convertView, parent).also { (it as TextView).setTextColor(Color.WHITE) }
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val view = super.getView(position, convertView, parent) as TextView
+                val selectedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+                val rowId = bossIds.getOrNull(bossNames.indexOf(getItem(position)))
+                val selected = !selectedId.isNullOrBlank() && rowId == selectedId
+                view.text = (if (selected) "✓  " else "     ") + getItem(position).orEmpty()
+                view.setTextColor(if (selected) Color.parseColor("#FFFFD166") else Color.WHITE)
+                view.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                return view
+            }
         }
         val list = ListView(this).apply { adapter = listAdapter }
         popupFilter = {
@@ -764,6 +774,7 @@ open class MainActivity : Activity() {
             val index = bossNames.indexOf(shown.getOrNull(position))
             if (index >= 0) {
                 pickedBossId = bossIds[index]
+                listAdapter.notifyDataSetChanged()
                 message.text = "${shown[position]} 적용 중…"
                 syncBoss(bossIds[index])
             }
