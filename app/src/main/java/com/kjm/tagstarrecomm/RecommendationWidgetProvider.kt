@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.widget.RemoteViews
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
