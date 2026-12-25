@@ -50,13 +50,11 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             val imageTasks = mutableListOf<Pair<Int, String>>()
             if (bossImageUrl.isNotBlank()) imageTasks.add(R.id.widgetBossImage to bossImageUrl)
 
-            // A repeated or unowned (random) pick is shown as "none".
-            val firstTurn = mutableMapOf<String, Int>()
             for (i in 0..2) {
                 val row = turnRows.optJSONObject(i)
                 if (row == null) {
                     views.setTextViewText(turnTextIds[i],
-                        if (count == 0) "${i + 1}순위 · 보유 태그를 등록하세요" else "${i + 1}순위 · 없음")
+                        if (count == 0) "${i + 1}턴 · 보유 태그를 등록하세요" else "${i + 1}턴 · 없음")
                     views.setImageViewResource(turnImageIds[i], 0)
                     continue
                 }
@@ -65,17 +63,16 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 val move = row.optString("move")
                 val gimmick = row.optString("gimmick")
                 val damage = row.optInt("damage", 0)
-                val key = name + "/" + rank
-                val repeated = firstTurn.put(key, i + 1) != null
-                if (repeated || row.optBoolean("random")) {
+                if (row.optBoolean("random")) {
                     views.setImageViewResource(turnImageIds[i], 0)
-                    views.setTextViewText(turnTextIds[i], "${i + 1}순위 · 없음")
+                    views.setTextViewText(turnTextIds[i], "${i + 1}턴 · 없음")
                     continue
                 }
                 val line = buildString {
-                    append("${i + 1}순위  $name")
+                    append("${i + 1}턴  $name")
                     if (rank.isNotBlank()) append(" ★$rank")
-                    if (move.isNotBlank()) append("\n$move")
+                    if (row.optBoolean("reused")) append("\n※ 상성 최적 태그 재사용")
+                    else if (move.isNotBlank()) append("\n$move")
                     if (gimmick.isNotBlank()) append(" · $gimmick")
                     if (damage > 0) append(" · $damage")
                 }

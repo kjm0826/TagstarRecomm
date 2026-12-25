@@ -90,14 +90,14 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:scaleType="fitCenter"
-            android:contentDescription="1순위 추천 포켓몬" />
+            android:contentDescription="1턴 추천 포켓몬" />
         <TextView
             android:id="@+id/widgetTurn1"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:paddingStart="8dp"
-            android:text="1순위 추천"
+            android:text="1턴 추천"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:maxLines="2" />
@@ -115,14 +115,14 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:scaleType="fitCenter"
-            android:contentDescription="2순위 추천 포켓몬" />
+            android:contentDescription="2턴 추천 포켓몬" />
         <TextView
             android:id="@+id/widgetTurn2"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:paddingStart="8dp"
-            android:text="2순위 추천"
+            android:text="2턴 추천"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:maxLines="2" />
@@ -140,14 +140,14 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:scaleType="fitCenter"
-            android:contentDescription="3순위 추천 포켓몬" />
+            android:contentDescription="3턴 추천 포켓몬" />
         <TextView
             android:id="@+id/widgetTurn3"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:paddingStart="8dp"
-            android:text="3순위 추천"
+            android:text="3턴 추천"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:maxLines="2" />

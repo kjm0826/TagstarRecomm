@@ -129,43 +129,28 @@ class MainActivity : Activity() {
                 window.__tagstarBossList = BOSSES.map(function(b) {
                   return {id:b.id, name:b.n, rank:b.r, set:b.s};
                 });
-                // Best three different Pokemon: ask the source calculator again without the ones already picked.
-                window.__tagstarPicks = function(boss, seq) {
-                  if (!owned || !owned.size) return [];
-                  var original = Array.from(owned), picks = [], names = {};
-                  var real = function(r) { return r && r.c && !r.rand; };
-                  var has = function(rows, c) {
-                    return rows.some(function(r) { return real(r) && r.c.n === c.n && r.c.r === c.r; });
-                  };
-                  try {
-                    var rows = seq;
-                    for (var round = 0; round < 20 && picks.length < 3; round++) {
-                      rows.filter(real).forEach(function(r) {
-                        if (picks.length < 3 && !names[r.c.n]) { names[r.c.n] = true; picks.push(r); }
-                      });
-                      var first = rows.filter(real)[0];
-                      if (picks.length >= 3 || !first) break;
-                      // Find which owned entry produced the first pick by removing one at a time.
-                      var removed = Array.from(owned).some(function(key) {
-                        owned.delete(key);
-                        if (!has(buildSeq(boss), first.c)) return true;
-                        owned.add(key);
-                        return false;
-                      });
-                      if (!removed) break;
-                      rows = buildSeq(boss);
+                // Keep the source order, one row per Pokemon. Empty slots reuse the hardest hitting one.
+                window.__tagstarPicks = function(seq) {
+                  var names = {}, picks = [];
+                  seq.forEach(function(r) {
+                    if (picks.length < 3 && r && r.c && !r.rand && !names[r.c.n]) {
+                      names[r.c.n] = true;
+                      picks.push(r);
                     }
-                  } finally {
-                    owned.clear();
-                    original.forEach(function(key) { owned.add(key); });
+                  });
+                  if (picks.length) {
+                    var best = picks.reduce(function(a, b) { return (b.dmg || 0) > (a.dmg || 0) ? b : a; });
+                    while (picks.length < 3) picks.push(Object.assign({}, best, {reused:true}));
                   }
                   return picks;
                 };
                 window.__tagstarSync = function(id) {
                   try {
-                    if (id && BOSSES.some(function(b){return b.id === id;})) setBoss(id, false);
-                    renderAll();
-                    if (typeof save === 'function') save();
+                    if (id && BOSSES.some(function(b){return b.id === id;})) {
+                      setBoss(id, false);
+                      renderAll();
+                      if (typeof save === 'function') save();
+                    }
                     var boss = BOSSES.find(function(b){return b.id === bossId;});
                     if (!boss) return null;
                     var seq = buildSeq(boss);
@@ -183,7 +168,7 @@ class MainActivity : Activity() {
                     }).sort(function(a,b){return b.score-a.score;});
                     var supportTop = supportList.length ? supportList[0].score : 0;
                     var supportBest = supportList.filter(function(s){return s.score===supportTop;});
-                    var turns = window.__tagstarPicks(boss, seq).map(function(r, i) {
+                    var turns = window.__tagstarPicks(seq).map(function(r, i) {
                       var c = r && r.c ? r.c : {};
                       var move = r && r.move ? r.move : {};
                       var artKey = c.s + '-' + c.r + '-' + c.n;
@@ -191,7 +176,7 @@ class MainActivity : Activity() {
                       return {
                         turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
                         move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
-                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand)
+                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused
                       };
                     });
                     return JSON.stringify({
@@ -271,8 +256,31 @@ class MainActivity : Activity() {
                 return@evaluateJavascript
             }
             sourceReady = true
+            handler.removeCallbacks(watchSource)
+            handler.postDelayed(watchSource, 2000)
             val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
             if (!savedId.isNullOrBlank()) syncBoss(savedId) else consumeRecommendation(result)
+        }
+    }
+
+    private var sourceState = ""
+    private val watchSource: Runnable = object : Runnable {
+        override fun run() {
+            webView.evaluateJavascript(
+                "(function(){try{return bossId+':'+(owned?owned.size:0)}catch(e){return ''}})()"
+            ) { state ->
+                if (state != null && state != sourceState) {
+                    sourceState = state
+                    syncCurrent()
+                }
+            }
+            handler.postDelayed(this, 2000)
+        }
+    }
+
+    private fun syncCurrent() {
+        webView.evaluateJavascript("window.__tagstarSync ? window.__tagstarSync(null) : null") { result ->
+            if (result != null && result != "null") consumeRecommendation(result)
         }
     }
 
@@ -311,7 +319,7 @@ class MainActivity : Activity() {
                 val moveText = if (move.isNotBlank()) " · $move" else ""
                 val gimmickText = if (gimmick.isNotBlank()) " ($gimmick)" else ""
                 val damageText = if (damage > 0) " · 화력 $damage" else ""
-                lines.add("${i + 1}순위  $name$rankText$moveText$gimmickText$damageText")
+                lines.add("${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
             }
             if (lines.isEmpty()) lines.add("보유 태그를 등록하면 추천이 표시됩니다.")
             decoded.optJSONArray("tickets")?.let {
@@ -489,11 +497,7 @@ class MainActivity : Activity() {
 
     // Tags registered on the source page reach the widget when the user leaves the app.
     override fun onPause() {
-        if (sourceReady) {
-            webView.evaluateJavascript("window.__tagstarSync ? window.__tagstarSync(null) : null") { result ->
-                if (result != null && result != "null") consumeRecommendation(result)
-            }
-        }
+        if (sourceReady) syncCurrent()
         super.onPause()
     }
 
