@@ -384,6 +384,7 @@ open class MainActivity : Activity() {
         } catch (_: Exception) { JSONObject().put("name", raw) }
     }
 
+    // Keep sub1/sub2 positions intact: the original engine maps them to left/right opponents.
     private fun subsScript(): String {
         val chosen = JSONArray()
         for (slot in 1..2) chosen.put(savedSub(slot) ?: JSONObject.NULL)
