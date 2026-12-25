@@ -129,15 +129,45 @@ class MainActivity : Activity() {
                 window.__tagstarBossList = BOSSES.map(function(b) {
                   return {id:b.id, name:b.n, rank:b.r, set:b.s};
                 });
-                // Keep the source order, one row per Pokemon. Empty slots reuse the hardest hitting one.
-                window.__tagstarPicks = function(seq) {
+                // Three different Pokemon. Missing ranks come from asking the source calculator again
+                // without the tags already picked; the last resort repeats the hardest hitting one.
+                window.__tagstarPicks = function(boss, seq) {
                   var names = {}, picks = [];
-                  seq.forEach(function(r) {
-                    if (picks.length < 3 && r && r.c && !r.rand && !names[r.c.n]) {
-                      names[r.c.n] = true;
-                      picks.push(r);
+                  var real = function(r) { return r && r.c && !r.rand; };
+                  var take = function(rows, backup) {
+                    rows.filter(real).forEach(function(r) {
+                      if (picks.length < 3 && !names[r.c.n]) {
+                        names[r.c.n] = true;
+                        picks.push(Object.assign({}, r, {backup:backup}));
+                      }
+                    });
+                  };
+                  var has = function(rows, c) {
+                    return rows.some(function(r) { return real(r) && r.c.n === c.n && r.c.r === c.r; });
+                  };
+                  take(seq, false);
+                  if (picks.length && picks.length < 3 && owned instanceof Set) {
+                    var original = Array.from(owned);
+                    try {
+                      var rows = seq;
+                      for (var round = 0; round < 20 && picks.length < 3; round++) {
+                        var first = rows.filter(real)[0];
+                        if (!first) break;
+                        var removed = Array.from(owned).some(function(key) {
+                          owned.delete(key);
+                          if (!has(buildSeq(boss), first.c)) return true;
+                          owned.add(key);
+                          return false;
+                        });
+                        if (!removed) break;
+                        rows = buildSeq(boss);
+                        take(rows, true);
+                      }
+                    } finally {
+                      owned.clear();
+                      original.forEach(function(key) { owned.add(key); });
                     }
-                  });
+                  }
                   if (picks.length) {
                     var best = picks.reduce(function(a, b) { return (b.dmg || 0) > (a.dmg || 0) ? b : a; });
                     while (picks.length < 3) picks.push(Object.assign({}, best, {reused:true}));
@@ -168,7 +198,7 @@ class MainActivity : Activity() {
                     }).sort(function(a,b){return b.score-a.score;});
                     var supportTop = supportList.length ? supportList[0].score : 0;
                     var supportBest = supportList.filter(function(s){return s.score===supportTop;});
-                    var turns = window.__tagstarPicks(seq).map(function(r, i) {
+                    var turns = window.__tagstarPicks(boss, seq).map(function(r, i) {
                       var c = r && r.c ? r.c : {};
                       var move = r && r.move ? r.move : {};
                       var artKey = c.s + '-' + c.r + '-' + c.n;
@@ -176,7 +206,7 @@ class MainActivity : Activity() {
                       return {
                         turn:i+1, name:c.n || '랜덤 태그', rank:c.r || '', imageUrl:imageUrl,
                         move:move.n || '', gimmick:(move.tagx || (r && r.mega ? '메가진화' : '')),
-                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused
+                        damage:Math.round((r && r.dmg) || 0), random:!!(r && r.rand), reused:!!r.reused, backup:!!r.backup
                       };
                     });
                     return JSON.stringify({

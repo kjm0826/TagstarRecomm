@@ -72,7 +72,7 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                     append("${i + 1}턴  $name")
                     if (rank.isNotBlank()) append(" ★$rank")
                     if (row.optBoolean("reused")) append("\n※ 상성 최적 태그 재사용")
-                    else if (move.isNotBlank()) append("\n$move")
+                    else if (move.isNotBlank()) append("\n" + (if (row.optBoolean("backup")) "※ 후순위 · " else "") + move)
                     if (gimmick.isNotBlank()) append(" · $gimmick")
                     if (damage > 0) append(" · $damage")
                 }
