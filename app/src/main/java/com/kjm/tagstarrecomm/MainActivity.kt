@@ -209,11 +209,14 @@ class MainActivity : Activity() {
                       var box = nodes[i].parentElement;
                       for (var d = 0; box && box !== document.body && d < 6; d++, box = box.parentElement) {
                         var text = box.innerText || '';
-                        if (text.indexOf('스캔하세요') < 0 || text.indexOf('서포트') < 0) continue;
-                        var found = SUPPORT.filter(function(s){return text.indexOf(s.n) >= 0 && text.indexOf(s.mv) >= 0;})
-                          .sort(function(a,b){return b.n.length - a.n.length;})[0];
-                        if (found) exportQr(found.n, nodes[i]);
-                        return;
+                        var found = text.indexOf('서포트') < 0 ? null :
+                          SUPPORT.filter(function(s){return text.indexOf(s.n) >= 0 && text.indexOf(s.mv) >= 0;})
+                            .sort(function(a,b){return b.n.length - a.n.length;})[0];
+                        if (found) { exportQr(found.n, nodes[i]); return; }
+                        if (text.indexOf('트레이너') >= 0 || /(^|[^A-Za-z])ID([^A-Za-z]|$)/.test(text)) {
+                          exportQr('트레이너 ID', nodes[i]);
+                          return;
+                        }
                       }
                     }
                   };
@@ -373,7 +376,10 @@ class MainActivity : Activity() {
             val bytes = Base64.decode(dataUrl.substringAfter(','), Base64.DEFAULT)
             val qr = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             if (qr == null || !looksLikeQr(qr)) {
-                Toast.makeText(this, "$name QR을 읽지 못했습니다.", Toast.LENGTH_LONG).show()
+                // Ordinary artwork near the word ID also reaches this point, so stay quiet for it.
+                if (name != SupportTicketActivity.TRAINER_ID) {
+                    Toast.makeText(this, "$name QR을 읽지 못했습니다.", Toast.LENGTH_LONG).show()
+                }
                 return
             }
             SupportTicketActivity.qrFile(this, name).writeBytes(bytes)
@@ -386,14 +392,18 @@ class MainActivity : Activity() {
     // A blank or single-colour picture must never be stored as a ticket code.
     private fun looksLikeQr(bitmap: Bitmap): Boolean {
         var dark = 0
+        var light = 0
         var total = 0
         for (x in 100 until bitmap.width - 100 step 10) {
             for (y in 100 until bitmap.height - 100 step 10) {
-                if (Color.luminance(bitmap.getPixel(x, y)) < 0.2f) dark++
+                val level = Color.luminance(bitmap.getPixel(x, y))
+                if (level < 0.15f) dark++
+                if (level > 0.6f) light++
                 total++
             }
         }
-        return total > 0 && dark * 100 / total in 20..80
+        // A code is almost entirely dark or light, unlike card artwork.
+        return total > 0 && dark * 100 / total in 20..80 && (dark + light) * 100 / total >= 85
     }
 
     private fun updateWidgets() {

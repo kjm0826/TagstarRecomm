@@ -50,6 +50,8 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             val imageTasks = mutableListOf<Pair<Int, String>>()
             if (bossImageUrl.isNotBlank()) imageTasks.add(R.id.widgetBossImage to bossImageUrl)
 
+            // The same tag can be picked for several turns; show it once and mark the repeats.
+            val firstTurn = mutableMapOf<String, Int>()
             for (i in 0..2) {
                 val row = turnRows.optJSONObject(i)
                 if (row == null) {
@@ -62,6 +64,15 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 val move = row.optString("move")
                 val gimmick = row.optString("gimmick")
                 val damage = row.optInt("damage", 0)
+                val key = name + "/" + rank
+                val repeatOf = if (row.optBoolean("random")) null else firstTurn[key]
+                if (repeatOf == null) firstTurn[key] = i + 1
+                if (repeatOf != null) {
+                    views.setImageViewResource(turnImageIds[i], 0)
+                    views.setTextViewText(turnTextIds[i],
+                        "${i + 1}턴  ${repeatOf}턴 태그 계속" + if (move.isNotBlank()) "\n$move" else "")
+                    continue
+                }
                 val line = buildString {
                     append("${i + 1}턴  $name")
                     if (rank.isNotBlank()) append(" ★$rank")
@@ -95,6 +106,13 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widgetSupportArea, openTicket)
+            val openTrainerId = PendingIntent.getActivity(
+                context, 3,
+                Intent(context, SupportTicketActivity::class.java)
+                    .putExtra(SupportTicketActivity.EXTRA_TRAINER_ID, true),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widgetTrainerId, openTrainerId)
             manager.updateAppWidget(id, views)
 
             imageExecutor.execute {

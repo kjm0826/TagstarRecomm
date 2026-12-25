@@ -16,7 +16,10 @@
         </activity>
         <activity
             android:name=".SupportTicketActivity"
-            android:exported="false" />
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver
             android:name=".RecommendationWidgetProvider"
             android:exported="true">
