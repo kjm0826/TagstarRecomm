@@ -5,39 +5,127 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.widget.RemoteViews
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class RecommendationWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.recommendation_widget)
             val prefs = context.getSharedPreferences("tagstar", Context.MODE_PRIVATE)
-            val boss = prefs.getString("boss", "원본 연결 대기") ?: "원본 연결 대기"
+            val boss = prefs.getString("boss", "보스 검색") ?: "보스 검색"
             val types = prefs.getString("types", "") ?: ""
-            val cards = prefs.getString("cards", "앱을 열어 원본 추천 데이터를 불러오세요.") ?: ""
+            val turnsJson = prefs.getString("turnsJson", "[]") ?: "[]"
+            val bossImageUrl = prefs.getString("bossImageUrl", "") ?: ""
+            val supportName = prefs.getString("supportName", "") ?: ""
+            val supportMove = prefs.getString("supportMove", "") ?: ""
+            val supportImage = prefs.getString("supportImageBase64", "") ?: ""
+            val supportMode = prefs.getString("supportMode", "") ?: ""
             val count = prefs.getInt("ownedCount", 0)
             val ko2 = prefs.getBoolean("ko2", false)
             val risky = prefs.getBoolean("risky", false)
 
-            views.setTextViewText(R.id.widgetTitle, "TAGSTAR  ·  $boss")
-            views.setTextViewText(R.id.widgetTypes, if (types.isBlank()) "보스 타입 및 약점 정보" else "보스 타입  $types")
-            views.setTextViewText(R.id.widgetCards, cards)
+            views.setTextViewText(R.id.widgetTitle, boss)
+            views.setTextViewText(R.id.widgetTypes, if (types.isBlank()) "보스 타입 정보" else types)
+            views.setTextViewText(R.id.widgetSupport,
+                if (supportName.isBlank()) "서포트 추천 대기" else "$supportName · $supportMove")
             val state = when {
-                count == 0 -> "보유 태그 미등록 · 앱에서 태그를 등록하세요"
-                ko2 -> "보유 ${count}장 · 2턴 격파 가능 추천"
+                count == 0 -> "보유 태그 미등록"
+                ko2 -> "보유 ${count}장 · 2턴 격파 가능"
                 risky -> "보유 ${count}장 · 생존 조건 주의"
-                else -> "보유 ${count}장 · 원본 계산 결과"
+                else -> "보유 ${count}장 · 원본 계산 추천"
             }
             views.setTextViewText(R.id.widgetHint, state)
+            val turnImageIds = intArrayOf(
+                R.id.widgetTurnImage1, R.id.widgetTurnImage2, R.id.widgetTurnImage3
+            )
+            val turnTextIds = intArrayOf(R.id.widgetTurn1, R.id.widgetTurn2, R.id.widgetTurn3)
+            val turnRows = try { JSONArray(turnsJson) } catch (_: Exception) { JSONArray() }
+            val imageTasks = mutableListOf<Pair<Int, String>>()
+            if (bossImageUrl.isNotBlank()) imageTasks.add(R.id.widgetBossImage to bossImageUrl)
+
+            for (i in 0..2) {
+                val row = turnRows.optJSONObject(i)
+                if (row == null) {
+                    views.setTextViewText(turnTextIds[i], "${i + 1}턴 · 추천 대기")
+                    continue
+                }
+                val name = row.optString("name", "미추천")
+                val rank = row.optString("rank")
+                val move = row.optString("move")
+                val gimmick = row.optString("gimmick")
+                val damage = row.optInt("damage", 0)
+                val line = buildString {
+                    append("${i + 1}턴  $name")
+                    if (rank.isNotBlank()) append(" ★$rank")
+                    if (move.isNotBlank()) append("\n$move")
+                    if (gimmick.isNotBlank()) append(" · $gimmick")
+                    if (damage > 0) append(" · $damage")
+                }
+                views.setTextViewText(turnTextIds[i], line)
+                val imageUrl = row.optString("imageUrl")
+                if (imageUrl.isNotBlank()) imageTasks.add(turnImageIds[i] to imageUrl)
+            }
 
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
                 ?: Intent(context, MainActivity::class.java)
-            val pending = PendingIntent.getActivity(
+            val openApp = PendingIntent.getActivity(
                 context, 0, launch,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widgetRoot, pending)
+            val searchIntent = Intent(context, MainActivity::class.java).apply {
+                putExtra("open_boss_search", true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val openSearch = PendingIntent.getActivity(
+                context, 1, searchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widgetRoot, openApp)
+            views.setOnClickPendingIntent(R.id.widgetSearchIcon, openSearch)
             manager.updateAppWidget(id, views)
+
+            imageExecutor.execute {
+                imageTasks.forEach { (viewId, url) ->
+                    val bitmap = downloadBitmap(url) ?: return@forEach
+                    views.setImageViewBitmap(viewId, bitmap)
+                }
+                if (supportImage.isNotBlank()) {
+                    try {
+                        val bytes = Base64.decode(supportImage, Base64.DEFAULT)
+                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (bitmap != null) views.setImageViewBitmap(R.id.widgetSupportImage, bitmap)
+                    } catch (_: Exception) { }
+                }
+                manager.updateAppWidget(id, views)
+            }
         }
+    }
+
+    private fun downloadBitmap(address: String): Bitmap? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 7000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "TagstarAndroid/1.0")
+            }
+            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    companion object {
+        private val imageExecutor = Executors.newSingleThreadExecutor()
     }
 }
