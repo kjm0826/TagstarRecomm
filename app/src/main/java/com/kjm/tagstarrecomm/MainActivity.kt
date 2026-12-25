@@ -204,7 +204,7 @@ class MainActivity : Activity() {
                     var nodes = document.querySelectorAll('img,canvas,svg');
                     for (var i = 0; i < nodes.length; i++) {
                       var rect = nodes[i].getBoundingClientRect();
-                      if (rect.width < 150 || Math.abs(rect.width - rect.height) > rect.width * 0.15) continue;
+                      if (rect.width < 100 || Math.abs(rect.width - rect.height) > rect.width * 0.15) continue;
                       if (rect.top < 0 || rect.bottom > window.innerHeight) continue;
                       var box = nodes[i].parentElement;
                       for (var d = 0; box && box !== document.body && d < 6; d++, box = box.parentElement) {
