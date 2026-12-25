@@ -1,12 +1,46 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="14dp" android:background="#FF202938">
-    <TextView android:id="@+id/widgetTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="태그추천 · 큐레무" android:textColor="#FFFFFFFF" android:textStyle="bold" android:textSize="16sp"/>
-    <TextView android:id="@+id/widgetCards" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:gravity="center_vertical"
-        android:text="1. 엠페르트 ★5 · 강철&#10;2. 초염몽 ★5 · 격투&#10;3. 메타그로스 ★6 · 강철"
-        android:textColor="#FFFFFFFF" android:textSize="13sp" android:lineSpacingExtra="5dp"/>
-    <TextView android:id="@+id/widgetHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="눌러서 보스 변경 및 전체 공략 보기" android:textColor="#FFB9C7D8" android:textSize="11sp"/>
+    android:id="@+id/widgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:background="#FF17112D">
+    <TextView
+        android:id="@+id/widgetTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="TAGSTAR · 보스"
+        android:textColor="#FFFFFFFF"
+        android:textStyle="bold"
+        android:textSize="16sp"
+        android:maxLines="1" />
+    <TextView
+        android:id="@+id/widgetTypes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="보스 타입 및 약점 정보"
+        android:textColor="#FFBCA9FF"
+        android:textSize="11sp"
+        android:maxLines="1" />
+    <TextView
+        android:id="@+id/widgetCards"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:text="1턴 추천&#10;2턴 추천&#10;3턴 추천"
+        android:textColor="#FFFFFFFF"
+        android:textSize="12sp"
+        android:lineSpacingExtra="5dp" />
+    <TextView
+        android:id="@+id/widgetHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="앱을 열어 원본 추천 데이터를 불러오세요."
+        android:textColor="#FFB9C7D8"
+        android:textSize="10sp"
+        android:maxLines="2" />
 </LinearLayout>
