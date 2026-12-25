@@ -53,7 +53,8 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             for (i in 0..2) {
                 val row = turnRows.optJSONObject(i)
                 if (row == null) {
-                    views.setTextViewText(turnTextIds[i], "${i + 1}턴 · 추천 대기")
+                    views.setTextViewText(turnTextIds[i],
+                        if (count == 0) "${i + 1}턴 · 보유 태그를 등록하세요" else "${i + 1}턴 · 추천 대기")
                     continue
                 }
                 val name = row.optString("name", "미추천")
@@ -89,6 +90,11 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widgetRoot, openApp)
             views.setOnClickPendingIntent(R.id.widgetSearchIcon, openSearch)
+            val openTicket = PendingIntent.getActivity(
+                context, 2, Intent(context, SupportTicketActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widgetSupportArea, openTicket)
             manager.updateAppWidget(id, views)
 
             imageExecutor.execute {

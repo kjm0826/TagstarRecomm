@@ -160,6 +160,7 @@ class MainActivity : Activity() {
                       bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
                       support: supportBest.map(function(s){return {name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
                       supportRank: supportList,
+                      tickets: supportList.map(function(s){return {name:s.name,move:s.move,imageBase64:SUPIMG[s.name] || ''};}),
                       supportMode: supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
                       ownedCount:owned ? owned.size : 0,
                       ko2:!!seq.ko2, risky:!!seq.risky, failed:!!seq.failed
@@ -222,6 +223,9 @@ class MainActivity : Activity() {
                 lines.add("${i + 1}턴  $name$rankText$moveText$gimmickText$damageText")
             }
             if (lines.isEmpty()) lines.add("보유 태그를 등록하면 추천이 표시됩니다.")
+            decoded.optJSONArray("tickets")?.let {
+                java.io.File(filesDir, SupportTicketActivity.FILE_NAME).writeText(it.toString())
+            }
             val support = decoded.optJSONArray("support") ?: JSONArray()
             val supportTop = support.optJSONObject(0)
             getSharedPreferences("tagstar", MODE_PRIVATE).edit()
@@ -350,6 +354,13 @@ class MainActivity : Activity() {
                 openSearchWhenReady = true
             }
         }
+    }
+
+    // Tags registered on the source page reach the widget when the user leaves the app.
+    override fun onPause() {
+        val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
+        if (!savedId.isNullOrBlank()) syncBoss(savedId)
+        super.onPause()
     }
 
     override fun onDestroy() {
