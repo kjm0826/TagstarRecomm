@@ -781,7 +781,13 @@ open class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#B3000000"))
             setPadding(dp(24), dp(48), dp(24), dp(48))
             setOnClickListener { finish() }
-            addView(card)
+            addView(
+                card,
+                android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
         }
     }
 
