@@ -459,13 +459,11 @@ open class MainActivity : Activity() {
                 val safeSet = JSONObject.quote(p.set)
                 val safeUrl = JSONObject.quote(p.imageUrl)
                 val rankLabel = if (p.rank > 0) "★${p.rank}" else "레귤러"
-                val imageStyle = if (p.imageUrl.isNotBlank())
-                    "background-image:linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url($safeUrl);"
-                else "background-image:linear-gradient(135deg,#35456c,#171c35);"
-                """<button class="pokemon" data-name="${p.name.lowercase()}" onclick='SubPicker.select($safeName,${p.rank},$safeSet)'>
-                    <span class="rank">$rankLabel</span>
-                    <span class="caption"><b>${p.name}</b><small>${p.set}탄</small></span>
-                </button>""".replace("background-image:linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url($safeUrl);", imageStyle)
+                val bg = if (p.imageUrl.isNotBlank())
+                    "linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url($safeUrl)"
+                else "linear-gradient(135deg,#35456c,#171c35)"
+                """<button class="pokemon" style="background-image:$bg" data-name="${p.name.lowercase()}" onclick='SubPicker.select($safeName,${p.rank},$safeSet)'>
+                   <span class="rank">$rankLabel</span><span class="caption"><b>${p.name}</b><small>${p.set}탄</small></span></button>"""
             }
             val html = """
                 <!doctype html><html lang="ko"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -490,33 +488,9 @@ open class MainActivity : Activity() {
                 function filterCards(){const q=document.getElementById('q').value.trim().toLowerCase();let n=0;
                 document.querySelectorAll('.pokemon').forEach(e=>{const ok=e.dataset.name.includes(q);e.style.display=ok?'':'none';if(ok)n++});
                 document.getElementById('none').style.display=n?'none':'block';}
-                document.querySelectorAll('.pokemon').forEach(e=>{
-                  const rank=e.querySelector('.rank').textContent;
-                  const name=e.dataset.name;
-                  const data=[...window.__cards||[]];
-                });
                 </script></html>
             """.trimIndent()
-            // Apply each tag's original artwork as a CSS background; preserve separate rank/set cards.
-            val htmlWithImages = html.replace(
-                Regex("""<button class="pokemon" data-name="([^"]+)" onclick='SubPicker.select(([^)]*))'>"""),
-                "$0"
-            )
-            val finalHtml = htmlWithImages.replace(
-                """<div id="grid">$cards</div>""",
-                """<div id="grid">""" + subPokemon.joinToString("") { p ->
-                    val safeName = JSONObject.quote(p.name)
-                    val safeSet = JSONObject.quote(p.set)
-                    val safeUrl = JSONObject.quote(p.imageUrl)
-                    val rankLabel = if (p.rank > 0) "★${p.rank}" else "레귤러"
-                    val bg = if (p.imageUrl.isNotBlank())
-                        "linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url($safeUrl)"
-                    else "linear-gradient(135deg,#35456c,#171c35)"
-                    """<button class="pokemon" style="background-image:$bg" data-name="${p.name.lowercase()}" onclick='SubPicker.select($safeName,${p.rank},$safeSet)'>
-                       <span class="rank">$rankLabel</span><span class="caption"><b>${p.name}</b><small>${p.set}탄</small></span></button>"""
-                } + """</div>"""
-            )
-            loadDataWithBaseURL("https://shootdoy.github.io/stardust-lab/", finalHtml, "text/html", "UTF-8", null)
+            loadDataWithBaseURL("https://shootdoy.github.io/stardust-lab/", html, "text/html", "UTF-8", null)
         }
         dialog.setView(picker)
         dialog.show()
