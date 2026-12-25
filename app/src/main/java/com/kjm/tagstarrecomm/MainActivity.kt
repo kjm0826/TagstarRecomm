@@ -122,6 +122,20 @@ class MainActivity : Activity() {
                     var boss = BOSSES.find(function(b){return b.id === bossId;});
                     if (!boss) return null;
                     var seq = buildSeq(boss);
+                    var supportFoes = null;
+                    if (typeof tbMode === 'function' && tbMode() && typeof tbTrainer === 'function') {
+                      var trainer = tbTrainer();
+                      supportFoes = trainer.start.map(function(id){return SUBBY.get(id);});
+                      supportFoes.push(SUBBY.get(trainer.rep));
+                    }
+                    var supportList = SUPPORT.map(function(s) {
+                      var score = supportFoes
+                        ? supportFoes.filter(function(f){return f && eff(s.t, f.t) > 1;}).length
+                        : eff(s.t, boss.t);
+                      return {name:s.n, type:s.t, move:s.mv, score:score};
+                    }).sort(function(a,b){return b.score-a.score;});
+                    var supportTop = supportList.length ? supportList[0].score : 0;
+                    var supportBest = supportList.filter(function(s){return s.score===supportTop;});
                     var turns = seq.slice(0,3).map(function(r, i) {
                       var c = r && r.c ? r.c : {};
                       var move = r && r.move ? r.move : {};
@@ -134,6 +148,9 @@ class MainActivity : Activity() {
                     return JSON.stringify({
                       bossId:bossId, boss:boss.n, rank:boss.r,
                       types:(boss.t || []).join(' / '), turns:turns,
+                      support: supportBest,
+                      supportRank: supportList,
+                      supportMode: supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
                       ownedCount:owned ? owned.size : 0,
                       ko2:!!seq.ko2, risky:!!seq.risky, failed:!!seq.failed
                     });
