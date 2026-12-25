@@ -429,17 +429,17 @@ open class MainActivity : Activity() {
                 }
             }, "SubPicker")
 
-            val cards = subPokemon.joinToString("") { p ->
-                val safeName = JSONObject.quote(p.name)
-                val safeSet = JSONObject.quote(p.set)
-                val safeUrl = JSONObject.quote(p.imageUrl)
-                val rankLabel = if (p.rank > 0) "★${p.rank}" else "레귤러"
-                val bg = if (p.imageUrl.isNotBlank())
-                    "linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url($safeUrl)"
-                else "linear-gradient(135deg,#35456c,#171c35)"
-                """<button class="pokemon" style="background-image:$bg" data-name="${p.name.lowercase()}" onclick='SubPicker.select($safeName,${p.rank},$safeSet)'>
-                   <span class="rank">$rankLabel</span><span class="caption"><b>${p.name}</b><small>${p.set}탄</small></span></button>"""
+            // 전체 목록은 데이터로만 전달하고, 화면에는 24개씩 필요한 카드만 생성한다.
+            // 이미지 URL도 현재 페이지 카드에만 적용해 첫 화면의 네트워크 요청을 줄인다.
+            val rows = JSONArray()
+            subPokemon.forEach { p ->
+                rows.put(JSONObject()
+                    .put("name", p.name)
+                    .put("rank", p.rank)
+                    .put("set", p.set)
+                    .put("imageUrl", p.imageUrl))
             }
+            val rowsJson = JSONObject.quote(rows.toString())
             val html = """
                 <!doctype html><html lang="ko"><meta name="viewport" content="width=device-width, initial-scale=1">
                 <style>
@@ -452,14 +452,48 @@ open class MainActivity : Activity() {
                 .caption b{font-size:17px}.caption small{font-size:12px;color:#ff8fb7;font-weight:800}
                 #none{display:none;padding:22px;text-align:center;color:#d8d1ed}
                 .clear{width:100%;margin:0 0 12px;padding:10px;border:1px solid #796cb0;border-radius:9px;background:#392875;color:#fff;font-size:14px}
+                #pages{display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 0 2px}
+                #pages button{border:1px solid #796cb0;border-radius:8px;background:#392875;color:#fff;padding:8px 16px;font-size:14px}
+                #pages button:disabled{opacity:.35}#pageInfo{font-size:12px;color:#d8d1ed;min-width:62px;text-align:center}
                 </style>
                 <button class="clear" onclick="SubPicker.clear()">서브 선택 해제</button>
-                <div class="hint">포켓몬 이미지와 성급을 확인하고 선택하세요.</div>
-                <div id="grid">$cards</div><div id="none">검색 결과가 없습니다.</div>
+                <div class="hint" id="hint">포켓몬 목록을 준비하고 있습니다.</div>
+                <div id="grid"></div><div id="none">검색 결과가 없습니다.</div>
+                <div id="pages"><button id="prev" onclick="movePage(-1)">이전</button><span id="pageInfo"></span><button id="next" onclick="movePage(1)">다음</button></div>
                 <script>
-                function filterCards(value){const q=(value||'').trim().toLowerCase();let n=0;
-                document.querySelectorAll('.pokemon').forEach(e=>{const ok=e.dataset.name.includes(q);e.style.display=ok?'':'none';if(ok)n++});
-                document.getElementById('none').style.display=n?'none':'block';}
+                const all=JSON.parse($rowsJson);
+                const pageSize=24;
+                let filtered=all;
+                let page=0;
+                function renderPage(){
+                  const grid=document.getElementById('grid');
+                  const none=document.getElementById('none');
+                  const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
+                  page=Math.min(Math.max(0,page),pages-1);
+                  const chunk=filtered.slice(page*pageSize,(page+1)*pageSize);
+                  grid.innerHTML=chunk.map(p=>{
+                    const rank=p.rank>0?'★'+p.rank:'레귤러';
+                    const bg=p.imageUrl
+                      ? 'linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url('+JSON.stringify(p.imageUrl)+')'
+                      : 'linear-gradient(135deg,#35456c,#171c35)';
+                    return '<button class="pokemon" style="background-image:'+bg+'" onclick="SubPicker.select('+JSON.stringify(p.name)+','+p.rank+','+JSON.stringify(p.set)+')">'+
+                      '<span class="rank">'+rank+'</span><span class="caption"><b>'+p.name+'</b><small>'+p.set+'탄</small></span></button>';
+                  }).join('');
+                  none.style.display=filtered.length?'none':'block';
+                  document.getElementById('pages').style.display=filtered.length?'flex':'none';
+                  document.getElementById('pageInfo').textContent=(page+1)+' / '+pages;
+                  document.getElementById('prev').disabled=page===0;
+                  document.getElementById('next').disabled=page>=pages-1;
+                  document.getElementById('hint').textContent='총 '+filtered.length+'종 · 24개씩 표시';
+                }
+                function movePage(delta){page+=delta;renderPage();document.getElementById('grid').scrollIntoView();}
+                function filterCards(value){
+                  const q=(value||'').trim().toLowerCase();
+                  filtered=all.filter(p=>p.name.toLowerCase().includes(q));
+                  page=0;
+                  renderPage();
+                }
+                renderPage();
                 </script></html>
             """.trimIndent()
             loadDataWithBaseURL("https://shootdoy.github.io/stardust-lab/", html, "text/html", "UTF-8", null)
