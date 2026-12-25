@@ -26,12 +26,25 @@ class RecommendationWidgetProvider : AppWidgetProvider() {
             val supportName = prefs.getString("supportName", "") ?: ""
             val supportMove = prefs.getString("supportMove", "") ?: ""
             val supportImage = prefs.getString("supportImageBase64", "") ?: ""
+            fun subLabel(slot: Int): String {
+                val raw = prefs.getString("sub$slot", "").orEmpty()
+                if (raw.isBlank()) return ""
+                return try {
+                    val item = if (raw.startsWith("{")) JSONObject(raw) else JSONObject().put("name", raw)
+                    val name = item.optString("name")
+                    val rank = item.optInt("rank", 0)
+                    val set = item.optString("set")
+                    if (name.isBlank()) "" else name + (if (rank > 0) " ★$rank" else "") + (if (set.isNotBlank()) " · " + set + "탄" else "")
+                } catch (_: Exception) { raw }
+            }
+            val selectedSubs = listOf(subLabel(1), subLabel(2)).filter { it.isNotBlank() }
             val supportMode = prefs.getString("supportMode", "") ?: ""
             val count = prefs.getInt("ownedCount", 0)
             val ko2 = prefs.getBoolean("ko2", false)
             val risky = prefs.getBoolean("risky", false)
 
             views.setTextViewText(R.id.widgetTitle, boss)
+            views.setTextViewText(R.id.widgetSubs, if (selectedSubs.isEmpty()) "서브 미선택" else "서브 상대  " + selectedSubs.joinToString("  /  "))
             views.setTextViewText(R.id.widgetTypes, if (types.isBlank()) "보스 타입 정보" else {
                 val weak = prefs.getString("weak", "").orEmpty()
                 if (weak.isBlank()) types else "$types\n약점 $weak"

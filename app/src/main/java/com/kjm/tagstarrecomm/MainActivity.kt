@@ -434,6 +434,7 @@ open class MainActivity : Activity() {
                         getSharedPreferences("tagstar", MODE_PRIVATE).edit()
                             .putString("sub$slot", selected.toString()).apply()
                         button.text = subLabel(slot)
+                        updateWidgets()
                         dialog.dismiss()
                         syncCurrent()
                     }
@@ -444,6 +445,7 @@ open class MainActivity : Activity() {
                     runOnUiThread {
                         getSharedPreferences("tagstar", MODE_PRIVATE).edit().remove("sub$slot").apply()
                         button.text = subLabel(slot)
+                        updateWidgets()
                         dialog.dismiss()
                         syncCurrent()
                     }
