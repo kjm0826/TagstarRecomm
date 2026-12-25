@@ -158,7 +158,7 @@ class MainActivity : Activity() {
                       bossId:bossId, boss:boss.n, rank:boss.r,
                       types:(boss.t || []).join(' / '), turns:turns,
                       bossImageUrl: TAGART.indexOf(boss.s + '-' + boss.r + '-' + boss.n) >= 0 ? 'https://shootdoy.github.io/stardust-lab/art/' + encodeURIComponent(boss.s + '-' + boss.r + '-' + boss.n) + '.webp?v=db94b25ae7a6' : '',
-                      support: supportBest.map(function(s){return {name:s.n,type:s.t,move:s.mv,score:s.score,imageBase64:SUPIMG[s.n] || ''};}),
+                      support: supportBest.map(function(s){return {name:s.name,type:s.type,move:s.move,score:s.score,imageBase64:SUPIMG[s.name] || ''};}),
                       supportRank: supportList,
                       supportMode: supportFoes ? '상대 3+1 기준' : '보스 약점 기준',
                       ownedCount:owned ? owned.size : 0,
