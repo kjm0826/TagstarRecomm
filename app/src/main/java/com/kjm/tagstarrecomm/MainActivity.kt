@@ -262,7 +262,7 @@ class MainActivity : Activity() {
 
         val searchInput = EditText(this).apply {
             hint = "보스 이름 입력"
-            singleLine = true
+            setSingleLine(true)
             setPadding(24, 16, 24, 16)
         }
         val filteredNames = bossNames.toMutableList()
