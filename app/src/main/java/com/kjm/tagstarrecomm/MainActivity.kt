@@ -57,85 +57,94 @@ open class MainActivity : Activity() {
         openSearchWhenReady = intent.getBooleanExtra("open_boss_search", false)
         pickedBossId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
         loadCachedSubList()
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 0)
-        }
-        root.addView(TextView(this).apply {
-            text = "태그스타 추천 위젯"
-            textSize = 21f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        root.addView(TextView(this).apply {
-            text = "원본 스타더스트 랩의 보스·보유 태그·추천 계산을 연결합니다."
-            textSize = 12f
-            setPadding(0, 4, 0, 8)
-        })
-
-        spinner = Spinner(this)
-        adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, bossNames).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        spinner.adapter = adapter
-        root.addView(spinner)
-
-        root.addView(Button(this).apply {
-            text = "선택한 보스 추천을 위젯에 적용"
-            setOnClickListener {
-                val index = spinner.selectedItemPosition
-                if (index in bossIds.indices && sourceReady) syncBoss(bossIds[index])
-                else status.text = "원본 데이터 연결을 기다리는 중입니다."
-            }
-        })
-
-        status = TextView(this).apply {
-            text = "원본 데이터 연결 중…"
-            textSize = 12f
-            setPadding(0, 2, 0, 8)
-        }
-        root.addView(status)
-
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
-        webView.settings.loadsImagesAutomatically = !popup
-        webView.settings.blockNetworkImage = popup
+        webView.settings.loadsImagesAutomatically = true
+        webView.settings.blockNetworkImage = false
         webView.settings.cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
-        webView.addJavascriptInterface(SourceBridge(), "TagstarAndroid")
+        if (popup) {
+            webView.addJavascriptInterface(SourceBridge(), "TagstarAndroid")
+        }
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                retryCount = 0
-                handler.postDelayed({ installSourceBridge() }, if (popup) 100 else 1200)
-            }
-        }
-        root.addView(webView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        setContentView(android.widget.FrameLayout(this).apply {
-            fitsSystemWindows = true
-            addView(root)
-            if (popup) {
-                root.alpha = 0f
-                addView(bossPopup())
-            }
-        })
-
-        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(
-                parent: android.widget.AdapterView<*>?,
-                view: android.view.View?,
-                position: Int,
-                id: Long
-            ) {
-                if (!selectingFromSource && sourceReady && position in bossIds.indices) {
-                    syncBoss(bossIds[position])
+                if (popup) {
+                    retryCount = 0
+                    handler.postDelayed({ installSourceBridge() }, 100)
                 }
             }
         }
+
+        if (popup) {
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 12, 16, 0)
+            }
+            root.addView(TextView(this).apply {
+                text = "태그스타 추천 위젯"
+                textSize = 21f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            root.addView(TextView(this).apply {
+                text = "원본 스타더스트 랩의 보스·보유 태그·추천 계산을 연결합니다."
+                textSize = 12f
+                setPadding(0, 4, 0, 8)
+            })
+
+            spinner = Spinner(this)
+            adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, bossNames).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            spinner.adapter = adapter
+            root.addView(spinner)
+            root.addView(Button(this).apply {
+                text = "선택한 보스 추천을 위젯에 적용"
+                setOnClickListener {
+                    val index = spinner.selectedItemPosition
+                    if (index in bossIds.indices && sourceReady) syncBoss(bossIds[index])
+                    else status.text = "원본 데이터 연결을 기다리는 중입니다."
+                }
+            })
+            status = TextView(this).apply {
+                text = "원본 데이터 연결 중…"
+                textSize = 12f
+                setPadding(0, 2, 0, 8)
+            }
+            root.addView(status)
+            root.addView(webView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            setContentView(android.widget.FrameLayout(this).apply {
+                fitsSystemWindows = true
+                addView(root)
+                root.alpha = 0f
+                addView(bossPopup())
+            })
+            spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: android.view.View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    if (!selectingFromSource && sourceReady && position in bossIds.indices) {
+                        syncBoss(bossIds[position])
+                    }
+                }
+            }
+        } else {
+            // The normal app is a full-screen browser; widget controls stay in the widget popup.
+            webView.setBackgroundColor(Color.WHITE)
+            setContentView(webView, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+
         webView.loadUrl("https://shootdoy.github.io/stardust-lab/")
     }
 
@@ -914,7 +923,7 @@ open class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val savedId = getSharedPreferences("tagstar", MODE_PRIVATE).getString("bossId", null)
-        if (sourceReady && !popup && !savedId.isNullOrBlank()) syncBoss(savedId)
+        if (popup && sourceReady && !savedId.isNullOrBlank()) syncBoss(savedId)
     }
 
     private fun updateWidgets() {
