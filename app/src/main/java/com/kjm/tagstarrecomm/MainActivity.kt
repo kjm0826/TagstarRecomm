@@ -423,7 +423,6 @@ open class MainActivity : Activity() {
         val picker = WebView(this).apply {
             isFocusable = true
             isFocusableInTouchMode = true
-            requestFocus()
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
@@ -466,8 +465,7 @@ open class MainActivity : Activity() {
                 <!doctype html><html lang="ko"><meta name="viewport" content="width=device-width, initial-scale=1">
                 <style>
                 *{box-sizing:border-box}body{margin:0;padding:14px;background:#28185f;color:#fff;font-family:sans-serif}
-                input{width:100%;padding:14px 16px;border:2px solid #5ce6ff;border-radius:15px;background:#160d37;color:#fff;font-size:17px;outline:none;margin-bottom:8px}
-                input::placeholder{color:#b9b1d4}.hint{font-size:12px;color:#c8c0e2;margin:3px 2px 12px}
+                .hint{font-size:12px;color:#c8c0e2;margin:3px 2px 12px}
                 #grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
                 .pokemon{position:relative;height:146px;min-width:0;overflow:hidden;border:1px solid #7569a6;border-radius:15px;background-color:#202447;background-size:cover;background-position:center;padding:0;text-align:center;color:white}
                 .rank{position:absolute;top:9px;left:9px;padding:5px 9px;border-radius:8px;background:#ffb43d;color:#20143f;font-size:14px;font-weight:900;box-shadow:0 2px 5px #0005}
@@ -477,19 +475,51 @@ open class MainActivity : Activity() {
                 .clear{width:100%;margin:0 0 12px;padding:10px;border:1px solid #796cb0;border-radius:9px;background:#392875;color:#fff;font-size:14px}
                 </style>
                 <button class="clear" onclick="SubPicker.clear()">서브 선택 해제</button>
-                <input id="q" type="search" inputmode="search" autocomplete="off" autofocus
-                       placeholder="포켓몬 이름 검색" oninput="filterCards()">
                 <div class="hint">포켓몬 이미지와 성급을 확인하고 선택하세요.</div>
                 <div id="grid">$cards</div><div id="none">검색 결과가 없습니다.</div>
                 <script>
-                function filterCards(){const q=document.getElementById('q').value.trim().toLowerCase();let n=0;
+                function filterCards(value){const q=(value||'').trim().toLowerCase();let n=0;
                 document.querySelectorAll('.pokemon').forEach(e=>{const ok=e.dataset.name.includes(q);e.style.display=ok?'':'none';if(ok)n++});
                 document.getElementById('none').style.display=n?'none':'block';}
                 </script></html>
             """.trimIndent()
             loadDataWithBaseURL("https://shootdoy.github.io/stardust-lab/", html, "text/html", "UTF-8", null)
         }
-        dialog.setView(picker)
+
+        // 검색 입력은 WebView HTML input 대신 네이티브 EditText로 제공한다.
+        // 삼성 키보드/Gboard에서 IME 포커스가 확실히 전달되며, 입력값만 WebView 카드 필터에 전달한다.
+        val searchInput = android.widget.EditText(this).apply {
+            hint = "포켓몬 이름 검색"
+            textSize = 16f
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setPadding(18, 12, 18, 12)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    picker.evaluateJavascript("filterCards(${JSONObject.quote(s?.toString().orEmpty())})", null)
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(10, 6, 10, 6)
+            addView(searchInput, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.util.TypedValue.applyDimension(
+                    android.util.TypedValue.COMPLEX_UNIT_DIP, 52f, resources.displayMetrics
+                ).toInt()
+            ))
+            addView(picker, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+        }
+
+        dialog.setView(content)
         dialog.show()
         dialog.window?.apply {
             setLayout(
@@ -501,19 +531,14 @@ open class MainActivity : Activity() {
                     android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             )
         }
-        // WebView 내부 input은 HTML autofocus만으로 삼성 키보드가 열리지 않는 경우가 있어
-        // 다이얼로그 표시 후 포커스와 IME를 명시적으로 요청한다.
-        handler.postDelayed({
+        searchInput.requestFocus()
+        searchInput.postDelayed({
             if (dialog.isShowing) {
-                picker.requestFocus()
-                picker.evaluateJavascript(
-                    "var q=document.getElementById('q');if(q){q.focus();q.click();}",
-                    null
-                )
+                searchInput.requestFocus()
                 (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
-                    ?.showSoftInput(picker, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    ?.showSoftInput(searchInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
             }
-        }, 250)
+        }, 200)
     }
 
     private fun subLabel(slot: Int): String {
