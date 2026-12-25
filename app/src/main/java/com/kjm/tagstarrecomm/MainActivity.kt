@@ -187,8 +187,18 @@ open class MainActivity : Activity() {
                   var all = typeof SUBBY !== 'undefined' ? Array.from(SUBBY.values()) : [];
                   return all.concat(BOSSES).filter(function(f){return f && f.n && f.t;});
                 };
-                window.__tagstarFoe = function(name) {
-                  return subPool().filter(function(f){return f.n === name;})
+                window.__tagstarFoe = function(selected) {
+                  if (typeof selected === 'string') {
+                    return subPool().filter(function(f){return f.n === selected;})
+                      .sort(function(a,b){return (b.r || 0) - (a.r || 0);})[0];
+                  }
+                  if (!selected || !selected.name) return null;
+                  var exact = subPool().filter(function(f) {
+                    return f.n === selected.name &&
+                      (selected.rank == null || Number(f.r) === Number(selected.rank)) &&
+                      (selected.set == null || String(f.s) === String(selected.set));
+                  });
+                  return exact[0] || subPool().filter(function(f){return f.n === selected.name;})
                     .sort(function(a,b){return (b.r || 0) - (a.r || 0);})[0];
                 };
                 // One different Pokemon per opponent, maximising each one's share of the best power
@@ -338,8 +348,15 @@ open class MainActivity : Activity() {
                   window.__tagstarQrWatch.observe(document.body, {subtree:true, childList:true, attributes:true});
                 }
                 TagstarAndroid.onBossList(JSON.stringify(window.__tagstarBossList));
-                TagstarAndroid.onSubList(JSON.stringify(Array.from(new Set(
-                  subPool().map(function(f){return f.n;}))).sort()));
+                var subRows = subPool().filter(function(f){return f.n && f.s && f.r;})
+                  .map(function(f){var key=f.s+'-'+f.r+'-'+f.n;return {
+                    name:f.n, rank:Number(f.r)||0, set:String(f.s || '1'),
+                    imageUrl:TAGART.indexOf(key)>=0 ? 'https://shootdoy.github.io/stardust-lab/art/'+encodeURIComponent(key)+'.webp?v=db94b25ae7a6' : ''
+                  };});
+                var uniqueSubRows = [], seenSubRows = {};
+                subRows.sort(function(a,b){return a.name.localeCompare(b.name,'ko') || b.rank-a.rank || a.set.localeCompare(b.set);})
+                  .forEach(function(f){var k=f.name+'|'+f.rank+'|'+f.set;if(!seenSubRows[k]){seenSubRows[k]=true;uniqueSubRows.push(f);}});
+                TagstarAndroid.onSubList(JSON.stringify(uniqueSubRows));
                 return window.__tagstarSync(null);
               } catch(e) { return null; }
             })();
@@ -380,63 +397,108 @@ open class MainActivity : Activity() {
         }
     }
 
-    private val subNames = mutableListOf<String>()
+    private data class SubPokemon(val name: String, val rank: Int, val set: String, val imageUrl: String)
+    private val subPokemon = mutableListOf<SubPokemon>()
 
-    private fun savedSub(slot: Int) =
-        getSharedPreferences("tagstar", MODE_PRIVATE).getString("sub$slot", "").orEmpty()
+    private fun savedSub(slot: Int): JSONObject? {
+        val raw = getSharedPreferences("tagstar", MODE_PRIVATE).getString("sub$slot", "").orEmpty()
+        if (raw.isBlank()) return null
+        return try {
+            if (raw.startsWith("{")) JSONObject(raw) else JSONObject().put("name", raw)
+        } catch (_: Exception) { JSONObject().put("name", raw) }
+    }
 
     private fun subsScript(): String {
         val chosen = JSONArray()
-        listOf(savedSub(1), savedSub(2)).filter { it.isNotBlank() }.forEach { chosen.put(it) }
+        listOfNotNull(savedSub(1), savedSub(2)).forEach { chosen.put(it) }
         return "window.__tagstarSubs=$chosen;"
     }
 
     private fun pickSub(slot: Int, button: Button) {
-        // The rows must take their text colour from the light dialog, not from this window.
-        val themed = android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-        val input = EditText(themed).apply {
-            hint = "서브 이름 검색"
-            setSingleLine(true)
-        }
-        val shown = mutableListOf<String>()
-        val listAdapter = ArrayAdapter(themed, android.R.layout.simple_list_item_1, shown)
-        val list = ListView(themed).apply { adapter = listAdapter }
-        val filter = {
-            val query = input.text.toString().trim()
-            shown.clear()
-            shown.add(NO_SUB)
-            shown.addAll(subNames.filter { it.contains(query, ignoreCase = true) })
-            listAdapter.notifyDataSetChanged()
-        }
-        filter()
-        input.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                filter()
-            }
-            override fun afterTextChanged(s: Editable?) = Unit
-        })
-        val content = LinearLayout(themed).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 0)
-            addView(input)
-            addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 700))
-        }
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle("서브 $slot")
-            .setView(content)
+            .setTitle("서브 $slot 선택")
             .setNegativeButton("닫기", null)
             .create()
-        list.setOnItemClickListener { _, _, position, _ ->
-            val name = shown[position].takeIf { it != NO_SUB }.orEmpty()
-            getSharedPreferences("tagstar", MODE_PRIVATE).edit().putString("sub$slot", name).apply()
-            button.text = subLabel(slot)
-            dialog.dismiss()
+
+        val picker = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun select(name: String, rank: Int, set: String) {
+                    runOnUiThread {
+                        val selected = JSONObject().put("name", name).put("rank", rank).put("set", set)
+                        getSharedPreferences("tagstar", MODE_PRIVATE).edit()
+                            .putString("sub$slot", selected.toString()).apply()
+                        button.text = subLabel(slot)
+                        dialog.dismiss()
+                        syncCurrent()
+                    }
+                }
+
+                @JavascriptInterface
+                fun clear() {
+                    runOnUiThread {
+                        getSharedPreferences("tagstar", MODE_PRIVATE).edit().remove("sub$slot").apply()
+                        button.text = subLabel(slot)
+                        dialog.dismiss()
+                        syncCurrent()
+                    }
+                }
+            }, "SubPicker")
+
+            val cards = subPokemon.joinToString("") { p ->
+                val safeName = JSONObject.quote(p.name)
+                val safeSet = JSONObject.quote(p.set)
+                val safeUrl = JSONObject.quote(p.imageUrl)
+                val rankLabel = if (p.rank > 0) "★${p.rank}" else "레귤러"
+                val bg = if (p.imageUrl.isNotBlank())
+                    "linear-gradient(0deg,rgba(10,8,30,.88),rgba(10,8,30,0) 72%),url($safeUrl)"
+                else "linear-gradient(135deg,#35456c,#171c35)"
+                """<button class="pokemon" style="background-image:$bg" data-name="${p.name.lowercase()}" onclick='SubPicker.select($safeName,${p.rank},$safeSet)'>
+                   <span class="rank">$rankLabel</span><span class="caption"><b>${p.name}</b><small>${p.set}탄</small></span></button>"""
+            }
+            val html = """
+                <!doctype html><html lang="ko"><meta name="viewport" content="width=device-width, initial-scale=1">
+                <style>
+                *{box-sizing:border-box}body{margin:0;padding:14px;background:#28185f;color:#fff;font-family:sans-serif}
+                input{width:100%;padding:14px 16px;border:2px solid #5ce6ff;border-radius:15px;background:#160d37;color:#fff;font-size:17px;outline:none;margin-bottom:8px}
+                input::placeholder{color:#b9b1d4}.hint{font-size:12px;color:#c8c0e2;margin:3px 2px 12px}
+                #grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+                .pokemon{position:relative;height:146px;min-width:0;overflow:hidden;border:1px solid #7569a6;border-radius:15px;background-color:#202447;background-size:cover;background-position:center;padding:0;text-align:center;color:white}
+                .rank{position:absolute;top:9px;left:9px;padding:5px 9px;border-radius:8px;background:#ffb43d;color:#20143f;font-size:14px;font-weight:900;box-shadow:0 2px 5px #0005}
+                .caption{position:absolute;left:4px;right:4px;bottom:9px;display:flex;flex-direction:column;gap:3px;text-shadow:0 2px 4px #000}
+                .caption b{font-size:17px}.caption small{font-size:12px;color:#ff8fb7;font-weight:800}
+                #none{display:none;padding:22px;text-align:center;color:#d8d1ed}
+                .clear{width:100%;margin:0 0 12px;padding:10px;border:1px solid #796cb0;border-radius:9px;background:#392875;color:#fff;font-size:14px}
+                </style>
+                <button class="clear" onclick="SubPicker.clear()">서브 선택 해제</button>
+                <input id="q" placeholder="포켓몬 이름 검색" oninput="filterCards()">
+                <div class="hint">포켓몬 이미지와 성급을 확인하고 선택하세요.</div>
+                <div id="grid">$cards</div><div id="none">검색 결과가 없습니다.</div>
+                <script>
+                function filterCards(){const q=document.getElementById('q').value.trim().toLowerCase();let n=0;
+                document.querySelectorAll('.pokemon').forEach(e=>{const ok=e.dataset.name.includes(q);e.style.display=ok?'':'none';if(ok)n++});
+                document.getElementById('none').style.display=n?'none':'block';}
+                </script></html>
+            """.trimIndent()
+            loadDataWithBaseURL("https://shootdoy.github.io/stardust-lab/", html, "text/html", "UTF-8", null)
         }
+        dialog.setView(picker)
         dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94).toInt(),
+            (resources.displayMetrics.heightPixels * 0.78).toInt()
+        )
     }
 
-    private fun subLabel(slot: Int) = "서브$slot: " + savedSub(slot).ifBlank { NO_SUB }
+    private fun subLabel(slot: Int): String {
+        val selected = savedSub(slot) ?: return "서브$slot: $NO_SUB"
+        val rank = selected.optInt("rank", 0)
+        val name = selected.optString("name")
+        return "서브$slot: " + name + if (rank > 0) " ★$rank" else ""
+    }
 
     private fun syncBoss(id: String) {
         if (!sourceReady) return
@@ -718,9 +780,17 @@ open class MainActivity : Activity() {
         @JavascriptInterface
         fun onSubList(json: String) {
             runOnUiThread {
-                val names = JSONArray(json)
-                subNames.clear()
-                for (i in 0 until names.length()) subNames.add(names.getString(i))
+                val rows = JSONArray(json)
+                subPokemon.clear()
+                for (i in 0 until rows.length()) {
+                    val item = rows.optJSONObject(i) ?: continue
+                    subPokemon.add(SubPokemon(
+                        item.optString("name"),
+                        item.optInt("rank", 0),
+                        item.optString("set", "1"),
+                        item.optString("imageUrl")
+                    ))
+                }
             }
         }
 
